@@ -34,7 +34,20 @@ object FullMode {
     fun beatsInfo(): String = beats.entries.joinToString(", ") { "${it.key} ${(System.currentTimeMillis() - it.value) / 1000}s ago" }.ifEmpty { "none yet" }
     @Volatile private var ensuring = false
 
-    fun connectSoon(c: Context) { lastTry = 0; ensure(c) }
+    fun connectSoon(c: Context) { Engine.setFlag(c, "fullEnabled", true); lastTry = 0; ensure(c) }
+
+    /** Full mode is optional and OFF unless you switch it on (it needs Wireless debugging, which Android announces with a notification). */
+    fun enabled(c: Context) = Engine.flag(c, "fullEnabled")
+
+    /** One-time on update to 1.8: Full mode off, Wireless debugging off (removes Android's notification). */
+    fun migrateOff(c: Context) {
+        if (Engine.flag(c, "v18")) return
+        Engine.setFlag(c, "v18", true)
+        Engine.setFlag(c, "fullEnabled", false); Engine.setFlag(c, "fullWanted", false)
+        try { link?.stop() } catch (_: Throwable) { }
+        link = null
+        try { android.provider.Settings.Global.putInt(c.contentResolver, "adb_wifi_enabled", 0) } catch (_: Throwable) { }
+    }
 
     /**
      * After a restart Android switches Wireless debugging off. Once Override has granted itself
@@ -42,7 +55,7 @@ object FullMode {
      * Wireless debugging back on by itself whenever the phone is on Wi-Fi.
      */
     fun autoWireless(c: Context) {
-        if (!Setup.canEnforceDns(c)) return
+        if (!enabled(c) || !Setup.canEnforceDns(c)) return
         try {
             val cm = c.getSystemService(android.net.ConnectivityManager::class.java)
             val caps = cm.getNetworkCapabilities(cm.activeNetwork)
@@ -65,7 +78,7 @@ object FullMode {
     /** Call often (every tick): connects when paired, starts the Chrome link, records health. */
     fun ensure(c: Context) {
         val ctx = c.applicationContext
-        if (!paired(ctx) || ensuring) return
+        if (!paired(ctx) || !enabled(ctx) || ensuring) return
         ensuring = true
         thread(isDaemon = true) { try { ensureNow(ctx) } catch (_: Throwable) { } finally { ensuring = false } }
     }

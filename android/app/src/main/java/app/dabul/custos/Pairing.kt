@@ -79,7 +79,7 @@ class PairReceiver : BroadcastReceiver() {
         thread {
             val ok = try { Adb.get(c).pair("127.0.0.1", Pairing.port, code) } catch (_: Throwable) { false }
             if (ok) {
-                Engine.setFlag(c, "adbPaired", true)
+                Engine.setFlag(c, "adbPaired", true); Engine.setFlag(c, "fullEnabled", true)
                 Pairing.stop(c)
                 Pairing.note(c, "Paired ✓", "DABUL's Override will now connect to Chrome. You can leave Settings.", false)
                 FullMode.connectSoon(c)

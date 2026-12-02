@@ -31,6 +31,7 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
+        Crash.install(this)
         Engine.installedAt(this)
         wv = WebView(this)
         wv.setBackgroundColor(Color.parseColor("#27323A"))

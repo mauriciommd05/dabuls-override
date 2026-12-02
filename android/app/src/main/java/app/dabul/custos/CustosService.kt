@@ -36,7 +36,11 @@ class CustosService : AccessibilityService() {
         const val IG = "com.instagram.android"
         const val X = "com.twitter.android"
         const val FB = "com.facebook.katana"
+        const val HANDLED = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+            AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or AccessibilityEvent.TYPE_VIEW_CLICKED
         val DURATION = Regex("^\\d{1,2}:\\d{2}(:\\d{2})?$")
+        val SEARCH_WORDS = listOf("search", "pesquis", "buscar", "rechercher", "suchen", "cerca")
+        val GENERIC_TEXT = setOf("follow", "following", "seguir", "seguindo", "siguiendo", "suivre", "abonné", "folgen", "original audio", "áudio original", "audio original", "more", "mais", "más", "plus", "mehr", "sponsored", "patrocinado")
         val IG_WEB_NAV = listOf("Home", "Página inicial", "Inicio", "Accueil", "Startseite", "Pagina iniziale")
         const val LABEL = "DABUL's Override"
         val APP_SITE = mapOf(IG to "instagram", X to "x", "com.facebook.katana" to "facebook", "com.google.android.youtube" to "youtube")
@@ -79,6 +83,7 @@ class CustosService : AccessibilityService() {
 
     override fun onServiceConnected() {
         Crash.install(this)
+        FullMode.migrateOff(this)
         Engine.installedAt(this)
         FullMode.autoWireless(this)   // right after a restart: Wireless debugging back on (when on Wi-Fi)
         FullMode.ensure(this)
@@ -111,6 +116,7 @@ class CustosService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
+        if (e.eventType and HANDLED == 0) return   // Chrome needs us to listen to everything; we only act on these
         try {
             if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) onForeground(pkg, e.className?.toString() ?: "")
             val s = Engine.settings(this)
@@ -123,10 +129,10 @@ class CustosService : AccessibilityService() {
                 pkg == IG && !Engine.isPaused(this, "social") -> covering = instagram(e, s.getJSONObject("instagram"))
                 pkg == X && !Engine.isPaused(this, "social") -> xApp(e, s.getJSONObject("x"))
                 pkg == FB && !Engine.isPaused(this, "social") && s.getJSONObject("facebook").optBoolean("singleReel", true) ->
-                    pagerGuard(pkg, e, "One reel at a time", "swipe_facebook")
+                    rootInActiveWindow?.let { viewerGuard(pkg, e, it, "One reel at a time", "swipe_facebook") }
                 pkg in GUARDED && phone.optBoolean("guardSettings", true) -> guard(pkg)
             }
-            if (!covering && !pkg.contains("inputmethod") && pkg != "com.android.systemui") hideCover()
+            if (!covering && System.currentTimeMillis() > holdCoverUntil && !pkg.contains("inputmethod") && pkg != "com.android.systemui") hideCover()
             if (Engine.flag(this, "detective") && (pkg == IG || pkg == X || URL_BARS.containsKey(pkg))) detective(pkg, e)
         } catch (_: Exception) { }
     }
@@ -206,6 +212,19 @@ class CustosService : AccessibilityService() {
                 if (path.startsWith("/shorts/") && rules.optBoolean("hideShorts", true)) {
                     val id = path.removePrefix("/shorts/").substringBefore("?").substringBefore("/")
                     if (debounce()) { if (!setUrl(bar, "https://m.youtube.com/watch?v=$id")) { performGlobalAction(GLOBAL_ACTION_BACK); toast("Shorts are off") } }
+                    return false
+                }
+                val ytEdit = findEdit(root)
+                if (ytEdit?.isFocused == true && rules.optBoolean("hideRecs", true)) {
+                    // YouTube's search box is open: past searches stay, suggested videos under them are covered
+                    val w = resources.displayMetrics.widthPixels
+                    val eb = Rect().also { ytEdit.getBoundsInScreen(it) }.bottom
+                    var vt = Int.MAX_VALUE
+                    walk(root, 0) { n ->
+                        val t = (n.text ?: n.contentDescription)?.toString()?.trim() ?: return@walk
+                        if (t.length <= 8 && DURATION.matches(t)) { val r = Rect(); n.getBoundsInScreen(r); if (r.top > eb) vt = minOf(vt, r.bottom - w * 9 / 16 - dp(12)) }
+                    }
+                    if (vt != Int.MAX_VALUE) { showCover(maxOf(vt, eb + dp(4)), screenH, "No suggested videos."); return true }
                     return false
                 }
                 val feed = path.isEmpty() || path == "/" || path.startsWith("/?") ||
@@ -332,33 +351,71 @@ class CustosService : AccessibilityService() {
     // ---------- Instagram app ----------
     private fun id(n: AccessibilityNodeInfo, pkg: String, ids: List<String>) = ids.asSequence().mapNotNull { n.findAccessibilityNodeInfosByViewId("$pkg:id/$it").firstOrNull() }.firstOrNull()
 
+    private var igExplore = false        // on the Search & Explore tab
+    private var igReelsClick = 0L
+    private var holdCoverUntil = 0L
+
     private fun instagram(e: AccessibilityEvent, s: JSONObject): Boolean {
         val rr = { k: String -> RemoteRules.list(this, "ig", k) }
-        // tapping the Search tab: cover first, look second, so no reel thumbnail is ever drawn on screen
-        if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && s.optBoolean("blankExplore", true)) {
-            val vid = e.source?.viewIdResourceName?.substringAfter(":id/") ?: ""
-            if (vid in rr("searchTabIds")) { val h = resources.displayMetrics.heightPixels; showCover((h * 0.14).toInt(), (h * 0.9).toInt(), "Explore is blank.\nUse the search bar."); return true }
-            // tapping the Reels tab: cover the screen before the first reel can be drawn
-            if (vid in rr("reelsTabIds") && s.optBoolean("blockReelsTab", true)) { flash(1500); block("The Reels feed is off", "reels_tab_instagram"); return false }
+        val sh = resources.displayMetrics.heightPixels
+        val now = System.currentTimeMillis()
+        // bottom tabs, recognised by ID or by their label (works across Instagram updates and languages)
+        if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val src = e.source
+            val vid = src?.viewIdResourceName?.substringAfter(":id/") ?: ""
+            val label = listOfNotNull(e.contentDescription, src?.contentDescription, e.text.joinToString(" ")).joinToString(" ").lowercase()
+            val r = Rect(); src?.getBoundsInScreen(r)
+            val inTabBar = r.top > sh * 0.8 || vid in rr("tabBarIds")
+            val isReels = vid in rr("reelsTabIds") || (inTabBar && label.contains("reels"))
+            val isSearch = vid in rr("searchTabIds") || (inTabBar && listOf("search", "explor", "pesquis", "busca", "recherch", "suche", "cerca").any { label.contains(it) })
+            if (inTabBar || isReels || isSearch) igExplore = isSearch
+            if (isSearch && s.optBoolean("blankExplore", true)) {
+                showCover((sh * 0.13).toInt(), (sh * 0.9).toInt(), "Explore is blank.\nUse the search bar."); holdCoverUntil = now + 1200
+                return true
+            }
+            if (isReels && s.optBoolean("blockReelsTab", true)) { igReelsClick = now; flash(1600); return false }
         }
-        if (s.optBoolean("singleReel", true) && pagerGuard(IG, e, "One reel at a time", "swipe_instagram")) return false
         val root = rootInActiveWindow ?: return cover != null
-        val viewer = id(root, IG, rr("viewerIds")) ?: if (RemoteRules.regex(this, "ig", "viewerClassRegex").containsMatchIn(e.className ?: "") ) root else null
-        val reelsTab = id(root, IG, rr("reelsTabIds"))
-        if (viewer != null && reelsTab?.isSelected == true && s.optBoolean("blockReelsTab", true)) { flash(900); block("The Reels feed is off", "reels_tab_instagram"); return false }
-
-        val searchTab = id(root, IG, rr("searchTabIds"))
-        val edit = id(root, IG, rr("searchEditIds"))
-        val typing = edit != null && (edit.isFocused || !edit.text.isNullOrEmpty())
-        if (s.optBoolean("blankExplore", true) && searchTab?.isSelected == true && viewer == null && !typing) {
-            val top = Rect().also { r -> (edit ?: id(root, IG, rr("actionBarIds")))?.getBoundsInScreen(r) }.bottom.takeIf { it > 0 }
-                ?: (resources.displayMetrics.heightPixels * 0.14).toInt()
-            val bottom = Rect().also { r -> id(root, IG, rr("tabBarIds"))?.getBoundsInScreen(r) }.top.takeIf { it > 0 }
-                ?: (resources.displayMetrics.heightPixels * 0.9).toInt()
-            showCover(top, bottom, "Explore is blank.\nUse the search bar.")
-            return true
+        // the Reels tab: a full-screen reel viewer right after tapping Reels (or with the Reels tab selected)
+        if (s.optBoolean("blockReelsTab", true)) {
+            val reelsTabSel = id(root, IG, rr("reelsTabIds"))?.isSelected == true
+            if ((now - igReelsClick < 4000 || reelsTabSel) && findPager(root) != null) {
+                igReelsClick = 0L; flash(900); block("The Reels feed is off", "reels_tab_instagram"); return false
+            }
         }
-        return false
+        if (s.optBoolean("singleReel", true) && viewerGuard(IG, e, root, "One reel at a time", "swipe_instagram")) return false
+        if (pagerSeen) return false
+
+        // Explore: blank under the search bar until you tap the search bar
+        val searchTabSel = id(root, IG, rr("searchTabIds"))?.isSelected == true
+        if (s.optBoolean("blankExplore", true) && (igExplore || searchTabSel)) {
+            val edit = findEdit(root)
+            val typing = edit != null && (edit.isFocused || !edit.text.isNullOrEmpty())
+            val bar = searchBar(root)
+            if (!typing && bar != null) {
+                val top = Rect().also { bar.getBoundsInScreen(it) }.bottom + dp(6)
+                val bottom = Rect().also { r -> id(root, IG, rr("tabBarIds"))?.getBoundsInScreen(r) }.top.takeIf { it > top } ?: (sh * 0.9).toInt()
+                showCover(top, bottom, "Explore is blank.\nUse the search bar.")
+                return true
+            }
+        }
+        return now < holdCoverUntil
+    }
+
+    /** The search box at the top of Explore (by ID, or by its "Search" text near the top of the screen). */
+    private fun searchBar(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        id(root, IG, RemoteRules.list(this, "ig", "searchEditIds"))?.let { return it }
+        val sh = resources.displayMetrics.heightPixels
+        var found: AccessibilityNodeInfo? = null
+        walk(root, 0) { n ->
+            if (found != null) return@walk
+            val t = (n.text ?: n.hintText ?: n.contentDescription ?: "").toString().lowercase()
+            if (t.isNotEmpty() && SEARCH_WORDS.any { t.startsWith(it) }) {
+                val r = Rect(); n.getBoundsInScreen(r)
+                if (r.top < sh * 0.25 && r.width() > resources.displayMetrics.widthPixels * 0.4) found = n
+            }
+        }
+        return found
     }
 
     // ---------- X app ----------
@@ -370,7 +427,8 @@ class CustosService : AccessibilityService() {
      */
     private fun xApp(e: AccessibilityEvent, s: JSONObject) {
         if (!s.optBoolean("singleVideo", true)) return
-        if (pagerGuard(X, e, "One video at a time", "swipe_x") || pagerSeen) return
+        val r0 = rootInActiveWindow ?: return
+        if (viewerGuard(X, e, r0, "One video at a time", "swipe_x") || pagerSeen) return
         val now = System.currentTimeMillis()
         if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && RemoteRules.regex(this, "x", "viewerClassRegex").containsMatchIn(e.className ?: ""))
             xViewerSince = now
@@ -419,94 +477,117 @@ class CustosService : AccessibilityService() {
 
     // ---------- one item at a time in full-screen viewers (Instagram reels, X videos, Facebook reels) ----------
     /*
-     * No screen names needed: a "viewer" is any scrolling list that fills the screen and shows ONE item per screen
-     * (a feed shows several smaller items, so it is never touched). The item you opened — e.g. the reel a friend
-     * sent — plays normally. Moving to another item (your swipe or the app's auto-advance) is covered at once and
-     * scrolled straight back to your item; a second attempt closes the viewer.
+     * No screen names needed. A "viewer" is a scrolling list that fills (almost) the whole screen and shows ONE item
+     * per screen; feeds show several smaller items, and sideways lists (stories, albums) are never touched.
+     * When a viewer appears, Override takes a snapshot of the item on screen — its position in the list and its
+     * text (name, caption). That item, e.g. the reel a friend sent, plays normally. As soon as the item on screen
+     * no longer matches the snapshot (your swipe or the app's auto-advance), the screen is covered and scrolled
+     * straight back to your item. Repeated attempts close the viewer.
      */
-    private var pgKey = ""
-    private var pgBase = -1
-    private var pgVertical: Boolean? = null
+    private class Pager(val node: AccessibilityNodeInfo, val page: AccessibilityNodeInfo, val rect: Rect)
+    private var pgBaseIdx: Int? = null
+    private var pgBaseSig: Set<String> = emptySet()
+    private var pgHasBase = false
     private var pgStrikes = 0
-    private var pgSince = 0L
+    private var pgLastSeen = 0L
     private var pgIgnoreUntil = 0L
-    private var pgPending = false
-    private var pgFrom = -1
-    private var pgNode: AccessibilityNodeInfo? = null
+    private var pgLastScan = 0L
+    private var pgRect = Rect()
     private var pagerSeen = false
 
-    private fun resetPager() { pgKey = ""; pgBase = -1; pgVertical = null; pgStrikes = 0; pgFrom = -1 }
+    private fun resetPager() { pgHasBase = false; pgBaseIdx = null; pgBaseSig = emptySet(); pgStrikes = 0 }
 
-    /** Returns true when it acted. Sets [pagerSeen] when the event came from a recognised viewer. */
-    private fun pagerGuard(pkg: String, e: AccessibilityEvent, msg: String, event: String): Boolean {
-        pagerSeen = false
-        val now = System.currentTimeMillis()
-        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
-            if (now > pgIgnoreUntil) resetPager()
-            return false
-        }
-        if (e.eventType != AccessibilityEvent.TYPE_VIEW_SCROLLED) return false
-        val src = e.source ?: return false
-        val r = Rect(); src.getBoundsInScreen(r)
+    private fun findPager(root: AccessibilityNodeInfo): Pager? {
         val sw = resources.displayMetrics.widthPixels; val sh = resources.displayMetrics.heightPixels
-        if (r.width() < sw * 0.9 || r.height() < sh * 0.6) return false
-        val kids = (0 until minOf(src.childCount, 6)).mapNotNull { src.getChild(it) }.map { c -> Rect().also { c.getBoundsInScreen(it) } }
-        if (kids.none { it.height() >= r.height() * 0.85 && it.width() >= r.width() * 0.9 }) return false
-        pagerSeen = true
-        pgNode = src
-        val key = "$pkg|${src.viewIdResourceName}|${src.className}"
-        if (key != pgKey) { resetPager(); pgKey = key; pgSince = now }
-        if (pgVertical == null && kids.size >= 2) {
-            if (kids.any { a -> kids.any { b -> kotlin.math.abs(a.top - b.top) > r.height() / 4 } }) pgVertical = true
-            else if (kids.any { a -> kids.any { b -> kotlin.math.abs(a.left - b.left) > r.width() / 4 } }) pgVertical = false
-        }
-        if (pgVertical == null) {
-            val ci = src.collectionInfo
-            val acts = src.actionList.map { it.id }
-            pgVertical = when {
-                ci != null && ci.columnCount > 1 && ci.rowCount <= 1 -> false
-                ci != null && ci.rowCount > 1 && ci.columnCount <= 1 -> true
-                Build.VERSION.SDK_INT >= 29 && (android.R.id.accessibilityActionPageDown in acts || android.R.id.accessibilityActionPageUp in acts) -> true
-                android.R.id.accessibilityActionScrollDown in acts || android.R.id.accessibilityActionScrollUp in acts -> true
-                android.R.id.accessibilityActionScrollLeft in acts || android.R.id.accessibilityActionScrollRight in acts -> false
-                else -> null
+        var best: Pager? = null
+        walk(root, 0) { n ->
+            if (best != null || !n.isScrollable) return@walk
+            val r = Rect(); n.getBoundsInScreen(r)
+            if (r.width() < sw * 0.9 || r.height() < sh * 0.85) return@walk
+            val kids = (0 until minOf(n.childCount, 8)).mapNotNull { n.getChild(it) }
+            val rects = kids.map { c -> Rect().also { c.getBoundsInScreen(it) } }
+            // sideways list? (stories, photo albums)
+            val ci = n.collectionInfo
+            if (ci != null && ci.columnCount > 1 && ci.rowCount <= 1) return@walk
+            if (rects.any { a -> rects.any { b -> kotlin.math.abs(a.left - b.left) > r.width() / 4 } }) return@walk
+            var page: AccessibilityNodeInfo? = null; var vis = 0
+            for (i in kids.indices) {
+                val cr = rects[i]
+                if (cr.height() < r.height() * 0.95 || cr.width() < r.width() * 0.9) continue
+                val v = maxOf(0, minOf(cr.bottom, r.bottom) - maxOf(cr.top, r.top))
+                if (v > vis) { vis = v; page = kids[i] }
             }
+            if (page != null && vis > r.height() * 0.5) best = Pager(n, page, r)
         }
-        if (pgVertical == false) return false            // sideways (stories, photo albums): never touched
-        if (now < pgIgnoreUntil) return false             // our own scroll-back
-        val from = e.fromIndex; val to = e.toIndex
-        if (from < 0) {                                   // the app gives no positions: movement after opening = a swipe
-            if (pgVertical == true && now - pgSince > 900) { act(src, 0, msg, event); return true }
-            return false
-        }
-        pgFrom = from
-        if (pgBase < 0) { pgBase = from; if (from == to) return false }
-        if (from == pgBase && to == pgBase) return false
-        if (pgVertical != true) return false
-        flash(900)                                        // the next item is never visible
-        if (!pgPending) {
-            pgPending = true
-            h.postDelayed({
-                pgPending = false
-                val diff = pgFrom - pgBase
-                if (diff != 0) act(pgNode, diff, msg, event)
-            }, 450)
-        }
-        return true
+        return best
     }
 
-    private fun act(node: AccessibilityNodeInfo?, diff: Int, msg: String, event: String) {
-        pgIgnoreUntil = System.currentTimeMillis() + 1500
-        pgStrikes++
-        flash(900)
-        var ok = false
-        if (node != null && diff != 0 && pgStrikes < 3) {
-            val a = if (diff > 0) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-            ok = node.performAction(a)
-            for (i in 1 until kotlin.math.abs(diff)) h.postDelayed({ node.performAction(a) }, 300L * i)
+    /** The words on an item (name, caption…): numbers and stock labels left out, so likes or view counts don't matter. */
+    private fun signature(page: AccessibilityNodeInfo): Set<String> {
+        val out = LinkedHashSet<String>()
+        walk(page, 0) { n ->
+            if (out.size >= 16) return@walk
+            val t = n.text?.toString()?.trim() ?: return@walk
+            if (t.length < 3 || t.length > 120 || t.any { it.isDigit() }) return@walk
+            if (t.lowercase() in GENERIC_TEXT) return@walk
+            out.add(t.take(60))
         }
-        if (!ok) { performGlobalAction(GLOBAL_ACTION_BACK); resetPager() }
+        return out
+    }
+
+    private fun sameItem(a: Set<String>, b: Set<String>): Boolean {
+        if (a.size < 2 || b.size < 2) return true
+        val common = a.count { it in b }
+        return common * 2 >= minOf(a.size, b.size)
+    }
+
+    /** Returns true when it acted. Sets [pagerSeen] while a viewer is on screen. */
+    private fun viewerGuard(pkg: String, e: AccessibilityEvent, root: AccessibilityNodeInfo, msg: String, event: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && now > pgIgnoreUntil) {
+            // a tap outside the viewer (e.g. opening another reel from your messages) = a fresh start
+            val r = Rect(); e.source?.getBoundsInScreen(r)
+            if (!pgHasBase || !Rect.intersects(r, pgRect) || r.height() < pgRect.height() / 2) resetPager()
+        }
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) resetPager()
+        // mid-swipe: two items partly visible -> cover at once, so the next one is never seen
+        if (pgHasBase && now > pgIgnoreUntil && e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && e.fromIndex >= 0 && e.toIndex > e.fromIndex) {
+            val r = Rect(); e.source?.getBoundsInScreen(r)
+            if (r == pgRect) flash(800)
+        }
+        if (e.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && now - pgLastScan < 120) { pagerSeen = pgHasBase && now - pgLastSeen < 1500; return false }
+        pgLastScan = now
+        val p = findPager(root)
+        if (p == null) { pagerSeen = false; if (now - pgLastSeen > 1500) resetPager(); return false }
+        pagerSeen = true; pgLastSeen = now; pgRect = p.rect
+        val idx = p.page.collectionItemInfo?.rowIndex
+        val sig = signature(p.page)
+        if (!pgHasBase) { pgHasBase = true; pgBaseIdx = idx; pgBaseSig = sig; return false }
+        if (pgBaseSig.size < 2 && (idx == null || idx == pgBaseIdx)) pgBaseSig = sig   // the item finished loading
+        if (now < pgIgnoreUntil) return false
+        val moved = if (idx != null && pgBaseIdx != null) idx != pgBaseIdx else !sameItem(pgBaseSig, sig)
+        if (!moved) return false
+
+        pgStrikes++
+        pgIgnoreUntil = now + 1400
+        flash(1000)
+        val back = idx == null || pgBaseIdx == null || idx > pgBaseIdx!!
+        val steps = if (idx != null && pgBaseIdx != null) kotlin.math.abs(idx - pgBaseIdx!!) else 1
+        val action = if (back) AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD else AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        var ok = pgStrikes < 4 && p.node.performAction(action)
+        for (i in 1 until steps) h.postDelayed({ p.node.performAction(action) }, 300L * i)
+        if (ok) {
+            // check we really landed back on your item; if not, close the viewer
+            h.postDelayed({
+                val r2 = rootInActiveWindow ?: return@postDelayed
+                val p2 = findPager(r2) ?: return@postDelayed
+                val i2 = p2.page.collectionItemInfo?.rowIndex
+                val ok2 = if (i2 != null && pgBaseIdx != null) i2 == pgBaseIdx else sameItem(pgBaseSig, signature(p2.page))
+                if (!ok2) { flash(700); performGlobalAction(GLOBAL_ACTION_BACK); resetPager() }
+            }, 650L + 300L * steps)
+        } else { performGlobalAction(GLOBAL_ACTION_BACK); resetPager() }
         toast(msg); Engine.bump(this, "events", event)
+        return true
     }
 
     /** Instagram in Chrome: the reels page scrolling by most of a screen = moving to the next reel. */
