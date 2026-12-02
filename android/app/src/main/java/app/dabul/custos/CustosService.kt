@@ -147,7 +147,7 @@ class CustosService : AccessibilityService() {
                 pkg in GUARDED && phone.optBoolean("guardSettings", true) -> guard(pkg)
             }
             if (!covering && System.currentTimeMillis() > holdCoverUntil && !pkg.contains("inputmethod") && pkg != "com.android.systemui") hideCover()
-            if (Engine.flag(this, "detective") && (pkg == IG || pkg == X || URL_BARS.containsKey(pkg))) detective(pkg, e)
+            if (Engine.flag(this, "detective") && (pkg == IG || pkg == X || pkg == FB || URL_BARS.containsKey(pkg))) detective(pkg, e)
         } catch (_: Exception) { }
     }
 
@@ -784,7 +784,50 @@ class CustosService : AccessibilityService() {
     }
 
     // ---------- detective mode: screen IDs and the address bar only ----------
+    // ---------- full screen-layout recorder (for tuning over USB): files in Android/data/app.dabul.custos/files/dumps ----------
+    private var lastDump = 0L
+    private fun dumpScreen(pkg: String, e: AccessibilityEvent) {
+        val now = System.currentTimeMillis()
+        val dir = getExternalFilesDir("dumps") ?: return
+        val ts = java.text.SimpleDateFormat("HHmmss.SSS").format(now)
+        if (e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED || e.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val src = e.source; val r = Rect(); src?.getBoundsInScreen(r)
+            java.io.File(dir, "events.txt").appendText("$ts $pkg type=${e.eventType} cls=${e.className} src=${src?.viewIdResourceName} srcCls=${src?.className} b=${r.toShortString()} from=${e.fromIndex} to=${e.toIndex} n=${e.itemCount} sx=${e.scrollX} sy=${e.scrollY} dy=${e.scrollDeltaY} desc=${e.contentDescription?.toString()?.take(40)} text=${e.text.joinToString("|").take(60)} shield=${shield != null} viewer=$pagerSeen\n")
+        }
+        if (now - lastDump < 1500) return
+        lastDump = now
+        val root = rootInActiveWindow ?: return
+        val sb = StringBuilder("# $ts pkg=$pkg event=${e.eventType} cls=${e.className} screen=${resources.displayMetrics.widthPixels}x${resources.displayMetrics.heightPixels}\n")
+        try { windows.forEach { w -> val r = Rect(); w.getBoundsInScreen(r); sb.append("# window type=${w.type} layer=${w.layer} active=${w.isActive} b=${r.toShortString()} title=${w.title}\n") } } catch (_: Exception) { }
+        fun node(n: AccessibilityNodeInfo, d: Int) {
+            if (d > 45) return
+            val r = Rect(); n.getBoundsInScreen(r)
+            val f = buildString {
+                if (n.isScrollable) append("S"); if (n.isClickable) append("C"); if (n.isLongClickable) append("L")
+                if (n.isSelected) append("*"); if (n.isFocused) append("F"); if (n.isEditable) append("E"); if (!n.isVisibleToUser) append("h")
+            }
+            val ci = n.collectionInfo?.let { " coll=${it.rowCount}x${it.columnCount}" } ?: ""
+            val cii = n.collectionItemInfo?.let { " item=${it.rowIndex},${it.columnIndex}" } ?: ""
+            val acts = n.actionList.filter { it.id in setOf(android.R.id.accessibilityActionScrollDown, android.R.id.accessibilityActionScrollUp, android.R.id.accessibilityActionScrollLeft, android.R.id.accessibilityActionScrollRight, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD) || (Build.VERSION.SDK_INT >= 29 && it.id in setOf(android.R.id.accessibilityActionPageDown, android.R.id.accessibilityActionPageUp)) }.joinToString(",") { it.id.toString() }
+            sb.append(" ".repeat(d)).append(n.className?.toString()?.substringAfterLast('.')).append(" [").append(f).append("] ")
+                .append(n.viewIdResourceName?.substringAfter(":id/") ?: "").append(" ").append(r.toShortString())
+                .append(ci).append(cii).append(if (acts.isNotEmpty()) " acts=$acts" else "")
+                .append(n.text?.let { " t=\"" + it.toString().replace("\n", " ").take(40) + "\"" } ?: "")
+                .append(n.contentDescription?.let { " d=\"" + it.toString().replace("\n", " ").take(40) + "\"" } ?: "")
+                .append(n.hintText?.let { " hint=\"" + it.toString().take(30) + "\"" } ?: "")
+                .append(" kids=").append(n.childCount).append("\n")
+            for (i in 0 until n.childCount) n.getChild(i)?.let { node(it, d + 1) }
+        }
+        node(root, 0)
+        try {
+            java.io.File(dir, "${ts}_${pkg.substringAfterLast('.')}.txt").writeText(sb.toString())
+            val files = dir.listFiles { f -> f.name.endsWith(".txt") && f.name != "events.txt" }?.sortedBy { it.name } ?: emptyList()
+            if (files.size > 300) files.take(files.size - 300).forEach { it.delete() }
+        } catch (_: Exception) { }
+    }
+
     private fun detective(pkg: String, e: AccessibilityEvent) {
+        try { dumpScreen(pkg, e) } catch (_: Throwable) { }
         val now = System.currentTimeMillis()
         if (e.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
             if (now - lastScrollLog < 300) return
