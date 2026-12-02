@@ -28,6 +28,17 @@ class ChromeLink(private val ctx: Context) {
     private val sessions = ConcurrentHashMap<String, Session>()
     @Volatile private var lastError = ""
     @Volatile private var lastScan = 0L
+    // diagnostics (shown in the app and in the Detective report)
+    @Volatile private var lastSockets: List<String> = emptyList()
+    @Volatile private var pagesSeen = 0
+    @Volatile private var socialSeen = 0
+    @Volatile private var lastUrls: List<String> = emptyList()
+    @Volatile private var lastTabError = ""
+    @Volatile private var attachedOk = 0
+    private val pool = java.util.concurrent.Executors.newCachedThreadPool()
+
+    /** Runs a blocking step with a time limit, so a stuck connection can never freeze anything. */
+    private fun <T> limited(ms: Long, f: () -> T): T = pool.submit(java.util.concurrent.Callable<T> { f() }).get(ms, java.util.concurrent.TimeUnit.MILLISECONDS)
 
     companion object {
         const val WORLD = "DABULOverride"
@@ -53,8 +64,11 @@ class ChromeLink(private val ctx: Context) {
 
     fun stop() { running = false; sessions.values.forEach { it.close() }; sessions.clear() }
 
-    fun status(): String = JSONObject().put("running", running).put("tabs", sessions.size)
-        .put("sockets", JSONArray(sockets())).put("error", lastError).put("lastScan", lastScan).toString()
+    /** Instant: never touches the network. */
+    fun status(): String = JSONObject().put("running", running).put("tabs", sessions.size).put("attached", attachedOk)
+        .put("sockets", JSONArray(lastSockets)).put("pages", pagesSeen).put("social", socialSeen)
+        .put("urls", JSONArray(lastUrls)).put("error", lastError).put("tabError", lastTabError)
+        .put("lastScan", lastScan).toString()
 
     /** Chrome's DevTools sockets, e.g. "chrome_devtools_remote" (Chrome) or "chrome_devtools_remote_1234" (other Chromium browsers). */
     private fun sockets(): List<String> = try {
@@ -68,21 +82,30 @@ class ChromeLink(private val ctx: Context) {
     private fun scan() {
         if (payload.isEmpty()) return
         val alive = HashSet<String>()
-        for (sock in sockets()) {
-            val list = JSONArray(httpGet(sock, "/json/list"))
+        val socks = limited(4000) { sockets() }
+        lastSockets = socks
+        var pages = 0; var social = 0; val urls = ArrayList<String>()
+        for (sock in socks) {
+            val raw = limited(4000) { httpGet(sock, "/json/list") }
+            val list = JSONArray(raw.substring(raw.indexOf('[').coerceAtLeast(0)))
             for (i in 0 until list.length()) {
                 val t = list.getJSONObject(i)
                 if (t.optString("type") != "page") continue
-                if (!SOCIAL.containsMatchIn(t.optString("url"))) continue   // not a social site: leave the tab completely alone
+                pages++
+                val u = t.optString("url")
+                urls.add(u.substringBefore("?").take(60))
+                if (!SOCIAL.containsMatchIn(u)) continue   // not a social site: leave the tab completely alone
+                social++
                 val key = "$sock/${t.getString("id")}"
                 alive.add(key)
                 if (!sessions.containsKey(key)) {
                     val s = Session(sock, t.getString("id"))
                     sessions[key] = s
-                    thread(name = "override-tab", isDaemon = true) { try { s.run() } catch (_: Exception) { } finally { sessions.remove(key) } }
+                    thread(name = "override-tab", isDaemon = true) { try { s.run() } catch (e: Exception) { lastTabError = e.toString().take(120) } finally { sessions.remove(key) } }
                 }
             }
         }
+        pagesSeen = pages; socialSeen = social; lastUrls = urls.take(8)
         sessions.keys.filter { it !in alive }.forEach { sessions.remove(it)?.close() }
     }
 
@@ -143,6 +166,7 @@ class ChromeLink(private val ctx: Context) {
                 "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray())
             val head = readHeaders()
             if (!head.startsWith("HTTP/1.1 101")) throw IllegalStateException("handshake: ${head.take(60)}")
+            attachedOk++
 
             send("Runtime.enable")
             send("Page.enable")

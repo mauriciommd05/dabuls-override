@@ -47,8 +47,18 @@ object Router {
                 .put("music", Engine.status(c, "music")).put("pw", pwMap(c)).put("installedAt", Engine.installedAt(c))
                 .put("phone", Setup.state(c))
             "phoneFix" -> { act?.runOnUiThread { Setup.fix(act, m.getString("what")) }; JSONObject() }
+            "detectiveReport" -> JSONObject().put("text", report(c))
             "detective" -> { Engine.setFlag(c, "detective", m.getBoolean("on")); JSONObject() }
             else -> JSONObject()
         }
+    }
+
+    /** Detective report: screen IDs + addresses already recorded, plus Full mode diagnostics. */
+    fun report(c: Context): String {
+        val st = FullMode.lastStatus
+        return "DABUL's Override report\n" +
+            "Full mode: paired=${FullMode.paired(c)} connected=${FullMode.connected(c)} active=${FullMode.active(c)}\n" +
+            "Chrome: ${st}\n" +
+            "Accessibility: ${Setup.accessibilityOn(c)}\n---\n" + Engine.getString(c, "detective")
     }
 }

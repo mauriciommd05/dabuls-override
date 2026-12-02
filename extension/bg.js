@@ -7,9 +7,9 @@ const DEFAULTS = {
   facebook: { blockReelsTab: true, blockWatch: true, singleReel: true, hideReelShelves: true },
   x: { singleVideo: true, forceFollowing: true, blankExplore: true, hideTrends: true, hideSensitive: true },
   music: { enabled: true, minutes: 15, windowHours: 5, startHour: 7, endHour: 22 },
-  daily: { x: 30, instagram: 20, facebook: 10, youtube: 0 }, // minutes per day; 0 = no limit
-  quiet: { enabled: true, start: "23:30", end: "07:00" },
-  intention: { enabled: true, seconds: 8, everyMinutes: 30 },
+  daily: { x: 0, instagram: 0, facebook: 0, youtube: 0 }, // minutes per day; 0 = no limit
+  quiet: { enabled: false, start: "23:30", end: "07:00" },
+  intention: { enabled: false, seconds: 8, everyMinutes: 30 },
   allowlist: []
 };
 const SITES = ["x", "instagram", "facebook", "youtube", "music"];

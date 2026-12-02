@@ -143,6 +143,7 @@ function renderPhone(st) {
   }
   if (st.dns) L.append(el("p", { className: "muted", textContent: st.dnsAuto ? "DNS self-repair is on: if it's ever changed, the app puts it back." : "Tip: DNS self-repair can be switched on once over USB (see the setup guide)." }));
   $("detOn").checked = !!st.detective;
+  send({ type: "detectiveReport" }).then((r) => { if (r && $("detText")) $("detText").value = r.text || ""; });
   renderFull(st);
 }
 const FULL = [
@@ -162,7 +163,8 @@ function renderFull(st) {
   }
   const fs = st.fullStatus || {};
   B.append(el("p", { className: st.fullActive ? "ok" : "warn",
-    textContent: st.fullActive ? `FULL MODE ACTIVE · ${fs.tabs || 0} social tab(s) protected` : st.fullConnected ? `Connected · waiting for Chrome… open Chrome once.${fs.error ? " (" + fs.error + ")" : ""}` : "FULL MODE OFF · basic protection only" }));
+    textContent: st.fullActive ? `FULL MODE ACTIVE · ${fs.tabs || 0} social tab(s) protected` : st.fullConnected ? `Connected · open YouTube or Instagram in Chrome to start. Basic protection is on meanwhile.${fs.error ? " (" + fs.error + ")" : ""}` : "FULL MODE OFF · basic protection only" }));
+  if (st.fullConnected) B.append(el("small", { className: "muted", textContent: `Chrome check: ${(fs.sockets || []).join(",") || "—"} · pages ${fs.pages ?? "?"} · social ${fs.social ?? "?"} · attached ${fs.attached ?? 0}${fs.tabError ? " · tab error: " + fs.tabError : ""}` }));
 }
 document.addEventListener("click", (e) => { const f = e.target.closest?.("[data-fix]"); if (f) send({ type: "phoneFix", what: f.dataset.fix }); });
 $("detOn").onchange = (e) => send({ type: "detective", on: e.target.checked });

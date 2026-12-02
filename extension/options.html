@@ -139,7 +139,9 @@
       <div class="card" style="margin-top:14px"><h3>Detective mode</h3>
         <p class="muted">If Instagram, X or a website changes and something stops being blocked: switch this on, use it for a minute, copy the report and paste it to Claude. It records screen IDs and page addresses only, never what you read or type.</p>
         <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><label class="sw"><input type="checkbox" id="detOn"><span></span></label>
-          <button class="btn small ghost" data-fix="copyReport">Copy report</button></div></div>
+          <button class="btn small" data-fix="shareReport">Send report</button>
+          <button class="btn small ghost" data-fix="copyReport">Copy</button></div>
+        <textarea id="detText" readonly style="width:100%;height:160px;margin-top:10px;background:#24303A;color:var(--ink2);border:1px solid var(--line2);font:11px var(--mono)"></textarea></div>
     </section>
 
     <div class="savebar" id="savebar" hidden><span class="muted">Unsaved changes</span><button class="btn solid" id="save">Save</button></div>

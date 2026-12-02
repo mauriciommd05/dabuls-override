@@ -17,9 +17,16 @@ object FullMode {
     @Volatile var lastStatus: JSONObject = JSONObject()
 
     fun paired(c: Context) = Engine.flag(c, "adbPaired")
-    fun connected(c: Context) = try { Adb.get(c).isConnected } catch (_: Throwable) { false }
-    /** Active if Chrome tabs were reachable in the last 30 seconds. */
-    fun active(c: Context) = System.currentTimeMillis() - (Engine.getString(c, "fullSeen").toLongOrNull() ?: 0L) < 30_000
+    @Volatile private var connCache = false
+    /** Cached; refreshed in the background so no screen ever waits on the connection. */
+    fun connected(c: Context) = connCache
+    private fun checkConnected(c: Context): Boolean { connCache = try { Adb.get(c).isConnected } catch (_: Throwable) { false }; return connCache }
+    /**
+     * Full mode counts as active only while it is really protecting a social tab in Chrome.
+     * Otherwise the basic protection (covers + stopping swipes) stays on, so there is never a gap.
+     */
+    fun active(c: Context) = System.currentTimeMillis() - (Engine.getString(c, "fullSeen").toLongOrNull() ?: 0L) < 20_000
+    @Volatile private var ensuring = false
 
     fun connectSoon(c: Context) { lastTry = 0; ensure(c) }
 
@@ -52,15 +59,20 @@ object FullMode {
     /** Call often (every tick): connects when paired, starts the Chrome link, records health. */
     fun ensure(c: Context) {
         val ctx = c.applicationContext
-        if (!paired(ctx)) return
-        if (!connected(ctx)) autoWireless(ctx)
-        if (!connected(ctx)) {
+        if (!paired(ctx) || ensuring) return
+        ensuring = true
+        thread(isDaemon = true) { try { ensureNow(ctx) } catch (_: Throwable) { } finally { ensuring = false } }
+    }
+
+    private fun ensureNow(ctx: Context) {
+        if (!checkConnected(ctx)) autoWireless(ctx)
+        if (!checkConnected(ctx)) {
             if (connecting || System.currentTimeMillis() - lastTry < 20_000) return
             connecting = true; lastTry = System.currentTimeMillis()
             thread(isDaemon = true) {
                 try { Adb.get(ctx).connectTls(ctx, 8_000) } catch (_: Throwable) { }
                 connecting = false
-                if (connected(ctx)) { grantSelf(ctx); startLink(ctx) }
+                if (checkConnected(ctx)) { grantSelf(ctx); startLink(ctx) }
             }
             return
         }
@@ -68,7 +80,7 @@ object FullMode {
         try {
             val st = JSONObject(link?.status() ?: "{}")
             lastStatus = st
-            if (st.optBoolean("running") && st.optString("error").isEmpty()) Engine.putString(ctx, "fullSeen", System.currentTimeMillis().toString())
+            if (st.optBoolean("running") && st.optInt("tabs") > 0) Engine.putString(ctx, "fullSeen", System.currentTimeMillis().toString())
         } catch (_: Exception) { }
     }
 

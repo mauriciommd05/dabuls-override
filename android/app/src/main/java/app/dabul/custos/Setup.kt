@@ -86,9 +86,11 @@ object Setup {
                 Pairing.start(a); a.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
             }
             "fullConnect" -> FullMode.connectSoon(a)
+            "shareReport" -> a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, Router.report(a)), "Send report to…"))
             "copyReport" -> {
                 (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                    .setPrimaryClip(ClipData.newPlainText("report", Engine.getString(a, "detective")))
+                    .setPrimaryClip(ClipData.newPlainText("report", Router.report(a)))
                 Toast.makeText(a, "Report copied. Paste it to Claude.", Toast.LENGTH_SHORT).show()
             }
         }
