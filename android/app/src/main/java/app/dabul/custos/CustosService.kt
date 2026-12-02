@@ -244,7 +244,15 @@ class CustosService : AccessibilityService() {
                         val t = (n.text ?: n.contentDescription)?.toString()?.trim() ?: return@walk
                         if (t.length <= 8 && DURATION.matches(t)) { val r = Rect(); n.getBoundsInScreen(r); if (r.top > eb) vt = minOf(vt, r.bottom - w * 9 / 16 - dp(12)) }
                     }
-                    val top = if (vt != Int.MAX_VALUE) maxOf(vt, eb + dp(4)) else eb + dp(4)
+                    // your past searches / typing suggestions are a list right under the box: keep it visible
+                    var listBottom = eb
+                    walk(root, 0) { n ->
+                        if ((n.className?.toString() ?: "").contains("ListView")) {
+                            val r = Rect(); n.getBoundsInScreen(r)
+                            if (r.top >= eb - dp(10) && r.top < eb + dp(80)) listBottom = maxOf(listBottom, r.bottom)
+                        }
+                    }
+                    val top = if (vt != Int.MAX_VALUE) maxOf(vt, listBottom + dp(4)) else listBottom + dp(4)
                     showCover(top, imeTop() ?: screenH, "")
                     return true
                 }
