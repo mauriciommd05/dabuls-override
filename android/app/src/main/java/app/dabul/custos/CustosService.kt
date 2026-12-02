@@ -381,7 +381,10 @@ class CustosService : AccessibilityService() {
     }
 
     // ---------- Instagram app ----------
-    private fun id(n: AccessibilityNodeInfo, pkg: String, ids: List<String>) = ids.asSequence().mapNotNull { n.findAccessibilityNodeInfosByViewId("$pkg:id/$it").firstOrNull() }.firstOrNull()
+    /** First VISIBLE node with one of these IDs (apps keep hidden copies of other tabs in memory). */
+    private fun id(n: AccessibilityNodeInfo, pkg: String, ids: List<String>) = ids.asSequence().mapNotNull { i ->
+        n.findAccessibilityNodeInfosByViewId("$pkg:id/$i").firstOrNull { it.isVisibleToUser && Rect().also { r -> it.getBoundsInScreen(r) }.let { r -> r.width() > 0 && r.height() > 0 && r.left < resources.displayMetrics.widthPixels && r.right > 0 } }
+    }.firstOrNull()
 
     private var igExplore = false        // on the Search & Explore tab
     private var igReelsClick = 0L
@@ -424,7 +427,10 @@ class CustosService : AccessibilityService() {
             val bar = searchBar(root)
             val barBottom = bar?.let { Rect().also { r -> it.getBoundsInScreen(r) }.bottom } ?: 0
             // Explore = the search box at the top with a grid of tiles under it (works whatever Instagram names its screens)
-            if (!typing && bar != null && (igExplore || tabSelected(root, IG, rr("searchTabIds")) || exploreGrid(root, barBottom))) {
+            // which tab is really selected decides; the grid check is only a fallback if Instagram hides that
+            val tabsKnown = id(root, IG, rr("tabBarIds")) != null
+            val onExplore = if (tabsKnown) tabSelected(root, IG, rr("searchTabIds")) else exploreGrid(root, barBottom)
+            if (!typing && bar != null && onExplore) {
                 val top = barBottom + dp(6)
                 val bottom = Rect().also { r -> id(root, IG, rr("tabBarIds"))?.getBoundsInScreen(r) }.top.takeIf { it > top } ?: tabBarTop(root)
                 showCover(top, bottom, "Explore is blank.\nUse the search bar.")
