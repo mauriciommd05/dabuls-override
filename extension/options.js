@@ -175,6 +175,7 @@ async function boot() {
   if (window.__custosAndroid) document.documentElement.classList.add("android");
   D = await send({ type: "dashboard" });
   if (!D.pw.adult) { $("setupView").hidden = false; $("mainView").hidden = true; }
+  if (window.__custosAndroid) $("phoneFirstBox").hidden = false;
   S = structuredClone(D.settings); delete S.paused; saved = structuredClone(S);
   renderForms(); renderDash(D); renderPause(); renderPhone(D.phone);
   if (window.__custosAndroid && D.pw.adult && !(D.phone || {}).accessibility) document.querySelector('[data-tab=phone]').click();
@@ -203,6 +204,10 @@ $("setupSave").onclick = async () => {
   $("setupView").hidden = true; $("mainView").hidden = false; history.replaceState(null, "", "options.html");
   await refresh();
   if (window.__custosAndroid) document.querySelector("[data-tab=phone]").click();
+};
+$("phoneFirst").onclick = async () => {
+  $("setupView").hidden = true; $("mainView").hidden = false;
+  await refresh(); document.querySelector("[data-tab=phone]").click();
 };
 $("cSave").onclick = async () => {
   if ($("cNew").value.length < 6) return ($("cMsg").textContent = "Use at least 6 characters.");
