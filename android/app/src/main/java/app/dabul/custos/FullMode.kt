@@ -25,7 +25,13 @@ object FullMode {
      * Full mode counts as active only while it is really protecting a social tab in Chrome.
      * Otherwise the basic protection (covers + stopping swipes) stays on, so there is never a gap.
      */
-    fun active(c: Context) = System.currentTimeMillis() - (Engine.getString(c, "fullSeen").toLongOrNull() ?: 0L) < 20_000
+    private val beats = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** Called by the scripts running inside a Chrome tab, every few seconds, while that tab is on screen. */
+    fun beat(site: String) { if (site.isNotEmpty()) beats[site] = System.currentTimeMillis() }
+    /** True only while Override's scripts are confirmed running in a visible tab of that site. */
+    fun activeFor(site: String) = System.currentTimeMillis() - (beats[site] ?: 0L) < 6_000
+    fun active(c: Context) = beats.values.any { System.currentTimeMillis() - it < 8_000 }
+    fun beatsInfo(): String = beats.entries.joinToString(", ") { "${it.key} ${(System.currentTimeMillis() - it.value) / 1000}s ago" }.ifEmpty { "none yet" }
     @Volatile private var ensuring = false
 
     fun connectSoon(c: Context) { lastTry = 0; ensure(c) }
@@ -80,7 +86,6 @@ object FullMode {
         try {
             val st = JSONObject(link?.status() ?: "{}")
             lastStatus = st
-            if (st.optBoolean("running") && st.optInt("tabs") > 0) Engine.putString(ctx, "fullSeen", System.currentTimeMillis().toString())
         } catch (_: Exception) { }
     }
 
@@ -120,6 +125,8 @@ object FullMode {
                 /(^|\.)(x|twitter)\.com$/.test(h) ? 'x' : null;
               if (!site) return;
               $shim
+              var beat = function(){ if (document.visibilityState === 'visible') chrome.runtime.sendMessage({type: 'fullBeat', site: site}); };
+              beat(); setInterval(beat, 2500); document.addEventListener('visibilitychange', beat);
               ${a("common.js")}
               if (site === 'youtube') { ${css("sites/youtube.css")} ${a("sites/youtube.js")} }
               if (site === 'instagram') { ${css("sites/instagram.css")} ${a("sites/instagram.js")} }

@@ -23,7 +23,7 @@ object RemoteRules {
         "searchEditIds": ["action_bar_search_edit_text","search_edit_text"],
         "actionBarIds": ["action_bar_container","action_bar"],
         "tabBarIds": ["tab_bar"],
-        "viewerClassRegex": "Clips|Reel(s)?Viewer"
+        "viewerClassRegex": "Clips"
       },
       "x": {
         "viewerIds": ["immersive_video_player","immersive_media_container","video_player_view_pager","immersive_pager"],

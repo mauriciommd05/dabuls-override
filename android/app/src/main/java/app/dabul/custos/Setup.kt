@@ -86,8 +86,16 @@ object Setup {
                 Pairing.start(a); a.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
             }
             "fullConnect" -> FullMode.connectSoon(a)
-            "shareReport" -> a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                .putExtra(Intent.EXTRA_TEXT, Router.report(a)), "Send report to…"))
+            "shareReport" -> {
+                val saved = saveReport(a)
+                try {
+                    a.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_SUBJECT, "DABUL's Override report")
+                        .putExtra(Intent.EXTRA_TEXT, Router.report(a).take(20_000)), "Send report to…"))
+                } catch (_: Throwable) {
+                    Toast.makeText(a, if (saved) "Saved in Downloads: DABUL-Override-report.txt" else "Couldn't open the share menu", Toast.LENGTH_LONG).show()
+                }
+            }
             "copyReport" -> {
                 (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("report", Router.report(a)))
@@ -95,4 +103,15 @@ object Setup {
             }
         }
     }
+
+    /** Also keeps a copy as a text file in Downloads, so it can be attached even if sharing fails. */
+    fun saveReport(c: Context): Boolean = try {
+        val v = android.content.ContentValues().apply {
+            put(android.provider.MediaStore.Downloads.DISPLAY_NAME, "DABUL-Override-report.txt")
+            put(android.provider.MediaStore.Downloads.MIME_TYPE, "text/plain")
+        }
+        val uri = c.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v)!!
+        c.contentResolver.openOutputStream(uri)!!.use { it.write(Router.report(c).toByteArray()) }
+        true
+    } catch (_: Throwable) { false }
 }

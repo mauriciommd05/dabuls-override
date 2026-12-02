@@ -195,9 +195,11 @@ class ChromeLink(private val ctx: Context) {
                     val ctx = p.getInt("executionContextId")
                     val req = JSONObject(p.getString("payload"))
                     thread(isDaemon = true) {
-                        val resp = onMessage(req.getJSONObject("msg").toString())
-                        send("Runtime.evaluate", JSONObject().put("contextId", ctx)
-                            .put("expression", "window.__overrideReply && window.__overrideReply(${req.getInt("id")}, $resp)"))
+                        try {
+                            val resp = onMessage(req.getJSONObject("msg").toString())
+                            send("Runtime.evaluate", JSONObject().put("contextId", ctx)
+                                .put("expression", "window.__overrideReply && window.__overrideReply(${req.getInt("id")}, $resp)"))
+                        } catch (_: Throwable) { }
                     }
                 }
             }
