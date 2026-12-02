@@ -417,6 +417,11 @@ class CustosService : AccessibilityService() {
             if (isReels && s.optBoolean("blockReelsTab", true)) { igReelsClick = now; flash(1600); return false }
         }
         val root = rootInActiveWindow ?: return cover != null
+        // an invisible patch over the Reels button: tapping it does nothing, so no reel ever loads
+        if (s.optBoolean("blockReelsTab", true)) {
+            val t = id(root, IG, rr("reelsTabIds"))
+            if (t != null) { val r = Rect(); t.getBoundsInScreen(r); showTabGuard(r) } else hideTabGuard()
+        } else hideTabGuard()
         // the Reels tab: a full-screen reel viewer right after tapping Reels (or with the Reels tab selected)
         if (s.optBoolean("blockReelsTab", true)) {
             val reelsTabSel = tabSelected(root, IG, rr("reelsTabIds"))
@@ -695,6 +700,26 @@ class CustosService : AccessibilityService() {
         h.postDelayed(restore, ms + 1500)
     }
 
+    private var tabGuard: View? = null
+    private var tabGuardRect = Rect()
+    private fun showTabGuard(r: Rect) {
+        if (r.width() <= 0 || r.height() <= 0) { hideTabGuard(); return }
+        if (tabGuard != null && r == tabGuardRect) return
+        hideTabGuard()
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val lp = WindowManager.LayoutParams(r.width(), r.height(), WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = r.left; y = r.top }
+        val v = View(this)
+        v.setOnTouchListener { _, ev -> if (ev.actionMasked == MotionEvent.ACTION_UP) { toast("The Reels feed is off"); Engine.bump(this, "events", "reels_tab_instagram") }; true }
+        try { wm.addView(v, lp); tabGuard = v; tabGuardRect = Rect(r) } catch (_: Exception) { }
+    }
+    private fun hideTabGuard() {
+        val v = tabGuard ?: return
+        try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v) } catch (_: Exception) { }
+        tabGuard = null
+    }
+
     private fun hideShield() {
         val v = shield ?: return
         try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(v) } catch (_: Exception) { }
@@ -780,13 +805,14 @@ class CustosService : AccessibilityService() {
                 val stale = flashes.filter { it.first.isAttachedToWindow && (now - it.second > 2500 || km.isKeyguardLocked) }
                 stale.forEach { try { wm.removeView(it.first) } catch (_: Exception) { } }
                 flashes.removeAll { !it.first.isAttachedToWindow || it in stale }
-                if (km.isKeyguardLocked || !pm.isInteractive) { hideCover(); hideShield() }
+                if (km.isKeyguardLocked || !pm.isInteractive) { hideCover(); hideShield(); hideTabGuard() }
                 else {
                     val root = rootInActiveWindow
                     val top = root?.packageName?.toString() ?: ""
                     val other = top.isNotEmpty() && top != packageName && top != "com.android.systemui" && !top.contains("inputmethod")
                     if (cover != null && other && top != coverPkg && now > holdCoverUntil) hideCover()
                     if (shield != null && other && top != shieldPkg) hideShield()
+                    if (tabGuard != null && other && top != IG) hideTabGuard()
                     if (shield != null && top == shieldPkg && !URL_BARS.containsKey(top) && root != null && now - lastShieldCheck > 1200) { lastShieldCheck = now; if (findPager(root) == null) hideShield() }
                 }
             } catch (_: Exception) { }
