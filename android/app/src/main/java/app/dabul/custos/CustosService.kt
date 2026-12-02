@@ -289,7 +289,7 @@ class CustosService : AccessibilityService() {
             }
             "instagram" -> {
                 if (Regex("^/reels/?$").containsMatchIn(path) && rules.optBoolean("blockReelsTab", true)) { stop("The Reels feed is off", "reels_tab_instagram"); return false }
-                val id = Regex("^/reels?/([A-Za-z0-9_-]{5,})").find(path)?.groupValues?.get(1)
+                val id = Regex("(?:^|/)reels?/([A-Za-z0-9_-]{5,})").find(path)?.groupValues?.get(1)
                 if (swipe(id, rules.optBoolean("singleReel", true), "One reel at a time", "swipe_instagram")) return false
                 if (rules.optBoolean("singleReel", true)) {
                     // on a reel's page the layer goes up straight away, from the address alone
@@ -312,7 +312,7 @@ class CustosService : AccessibilityService() {
             }
             "facebook" -> {
                 if ((Regex("^/(reels?/?$|reel/\\?|watch/?$|watch/\\?(?!v=))").containsMatchIn(path)) && rules.optBoolean("blockReelsTab", true)) { stop("The video feed is off", "reels_tab_facebook"); return false }
-                val id = Regex("^/reels?/(\\d{5,})").find(path)?.groupValues?.get(1)
+                val id = Regex("(?:^|/)reels?/(\\d{5,})").find(path)?.groupValues?.get(1)
                 if (swipe(id, rules.optBoolean("singleReel", true), "One reel at a time", "swipe_facebook")) return false
                 if (rules.optBoolean("singleReel", true)) {
                     if (id != null) { webShield(pkg, webTop, screenH, "One reel at a time"); return false }
