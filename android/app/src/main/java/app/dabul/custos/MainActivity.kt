@@ -21,6 +21,12 @@ import androidx.webkit.WebViewFeature
 class MainActivity : Activity() {
     private lateinit var wv: WebView
     private val LOCAL = "custos.local"
+    private var statusTop = 0
+
+    private fun pushInsets() {
+        val css = (statusTop / resources.displayMetrics.density).toInt()
+        if (::wv.isInitialized) wv.evaluateJavascript("document.documentElement.style.setProperty('--sat','${css}px')", null)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
@@ -37,6 +43,7 @@ class MainActivity : Activity() {
         wv.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
                 if (r.url.host == LOCAL) loader.shouldInterceptRequest(Uri.parse("https://$LOCAL/web${r.url.path}")) else null
+            override fun onPageFinished(v: WebView, url: String) { pushInsets() }
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 if (r.url.host == LOCAL) return false
                 try { startActivity(Intent(Intent.ACTION_VIEW, r.url)) } catch (_: Exception) { }
@@ -44,6 +51,11 @@ class MainActivity : Activity() {
             }
         }
         setContentView(wv)
+        // Android draws apps edge-to-edge: tell the page how tall the clock/battery bar is, so the header starts below it
+        wv.setOnApplyWindowInsetsListener { v, insets ->
+            statusTop = if (android.os.Build.VERSION.SDK_INT >= 30) insets.getInsets(android.view.WindowInsets.Type.statusBars()).top else insets.systemWindowInsetTop
+            pushInsets(); v.onApplyWindowInsets(insets)
+        }
         wv.loadUrl("https://$LOCAL/options.html" + if (!Engine.hasPw(this, "adult")) "#setup" else "")
     }
 

@@ -172,6 +172,7 @@ async function refresh() { D = await send({ type: "dashboard" }); renderDash(D);
 window.__refreshPhone = refresh;
 
 async function boot() {
+  if (window.__custosAndroid) document.documentElement.classList.add("android");
   D = await send({ type: "dashboard" });
   if (!D.pw.adult) { $("setupView").hidden = false; $("mainView").hidden = true; }
   S = structuredClone(D.settings); delete S.paused; saved = structuredClone(S);

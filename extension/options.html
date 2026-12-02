@@ -2,6 +2,12 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>DABUL's Override</title><link rel="stylesheet" href="ui.css">
 <style>
+  /* phone app: a taller amber band; its top sits under the phone's clock/battery bar, empty */
+  .banner .bt{display:none}
+  html.android header h1{display:none}
+  html.android .banner{padding:calc(var(--sat, 28px) + 14px) 0 14px;letter-spacing:.28em}
+  html.android .banner .bt{display:block;font:700 22px/1.2 var(--mono);letter-spacing:.08em;margin-bottom:6px;text-transform:none}
+  html.android .banner .bs{font-size:10px}
   .shell{max-width:1080px;margin:0 auto;padding:24px 22px 70px;display:grid;grid-template-columns:230px 1fr;gap:24px}
   header{grid-column:1/-1;display:flex;align-items:center;gap:14px;border-bottom:1px dashed var(--line2);padding-bottom:16px}
   header h1{font-size:20px;letter-spacing:.14em}
@@ -41,7 +47,7 @@
   @media (max-width:760px){.shell{grid-template-columns:1fr} nav{flex-direction:row;flex-wrap:wrap;position:static} .pw .two{grid-template-columns:1fr}}
 </style></head>
 <body>
-<div class="banner">CLASSIFIED // AUTHORIZED ACCESS ONLY</div>
+<div class="banner"><div class="bt">DABUL's Override</div><div class="bs">CLASSIFIED // AUTHORIZED ACCESS ONLY</div></div>
 
 <div class="setup" id="setupView" hidden>
   <div class="card">
