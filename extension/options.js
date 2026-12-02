@@ -146,15 +146,13 @@ function renderPhone(st) {
   renderFull(st);
 }
 const FULL = [
-  ["usbDebugging", "Developer options + USB debugging + Wireless debugging", "No cable needed. Settings → About phone → tap “Build number” 7 times. Then Developer options → turn on USB debugging and Wireless debugging.", "devOptions", "Open"],
-  ["shizukuInstalled", "Install Shizuku (free)", "A well-known open-source helper that gives Override the access Chrome requires.", "shizukuInstall", "Install"],
-  ["shizukuRunning", "Start Shizuku", "Open Shizuku → “Start via Wireless debugging”. The first time it asks you to pair (Shizuku shows you how, about 2 minutes). After each phone restart: open Shizuku → Start.", "shizukuOpen", "Open Shizuku"],
-  ["shizukuPermitted", "Allow DABUL's Override in Shizuku", "One tap on “Allow”.", "shizukuPermit", "Allow"]
+  ["fullPaired", "Pair with Wireless debugging (one time)", "On Wi-Fi: Developer options → turn on USB debugging and Wireless debugging. Tap Pair → in Settings tap the words “Wireless debugging” → “Pair device with pairing code” → pull down the notification from Override → Enter code → type the 6 digits.", "fullPair", "Pair"],
+  ["fullConnected", "Connected", "Happens by itself while Wireless debugging is on. After a phone restart, just switch Wireless debugging back on.", "fullConnect", "Connect now"]
 ];
 function renderFull(st) {
   const B = $("fullBox"); B.innerHTML = "";
   B.append(el("h3", { textContent: "Chrome Full mode (recommended)" }),
-    el("p", { className: "muted", textContent: "Runs the exact same filters as your laptop inside Chrome on the phone: blank YouTube home, no recommendations, no suggested posts, no reels feed, one reel at a time. Without it, the app can only cover parts of the screen and stop swipes." }));
+    el("p", { className: "muted", textContent: "Runs the exact same filters as your laptop inside Chrome on the phone: blank YouTube home, no recommendations, no suggested posts, no reels feed, one reel at a time. Shizuku is no longer needed. Without Full mode, the app covers parts of the screen and stops swipes." }));
   for (const [k, title, help, fix, label] of FULL) {
     const r = el("div", { className: "row" });
     r.append(el("div", { className: "l" }, el("b", { textContent: (st[k] ? "[✓] " : "[ ] ") + title, className: st[k] ? "ok" : "" }), el("small", { textContent: help })));
@@ -163,7 +161,7 @@ function renderFull(st) {
   }
   const fs = st.fullStatus || {};
   B.append(el("p", { className: st.fullActive ? "ok" : "warn",
-    textContent: st.fullActive ? `FULL MODE ACTIVE · ${fs.tabs || 0} Chrome tab(s) protected` : st.shizukuPermitted ? `Waiting for Chrome… open Chrome once.${fs.error ? " (" + fs.error + ")" : ""}` : "FULL MODE OFF · basic protection only" }));
+    textContent: st.fullActive ? `FULL MODE ACTIVE · ${fs.tabs || 0} social tab(s) protected` : st.fullConnected ? `Connected · waiting for Chrome… open Chrome once.${fs.error ? " (" + fs.error + ")" : ""}` : "FULL MODE OFF · basic protection only" }));
 }
 document.addEventListener("click", (e) => { const f = e.target.closest?.("[data-fix]"); if (f) send({ type: "phoneFix", what: f.dataset.fix }); });
 $("detOn").onchange = (e) => send({ type: "detective", on: e.target.checked });

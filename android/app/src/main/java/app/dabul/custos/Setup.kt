@@ -58,10 +58,8 @@ object Setup {
         .put("guardian", Engine.hasPw(c, "adult"))
         .put("detective", Engine.flag(c, "detective"))
         .put("battery", (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(c.packageName))
-        .put("usbDebugging", FullMode.usbDebugging(c))
-        .put("shizukuInstalled", FullMode.shizukuInstalled(c))
-        .put("shizukuRunning", FullMode.shizukuRunning())
-        .put("shizukuPermitted", FullMode.permitted())
+        .put("fullPaired", FullMode.paired(c))
+        .put("fullConnected", FullMode.connected(c))
         .put("fullActive", FullMode.active(c))
         .put("fullStatus", FullMode.lastStatus)
 
@@ -82,10 +80,11 @@ object Setup {
             "battery" -> try { a.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${a.packageName}"))) }
                 catch (_: Exception) { a.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
             "devOptions" -> a.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-            "shizukuInstall" -> try { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=moe.shizuku.privileged.api"))) }
-                catch (_: Exception) { a.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=moe.shizuku.privileged.api"))) }
-            "shizukuOpen" -> a.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")?.let { a.startActivity(it) }
-            "shizukuPermit" -> { FullMode.requestPermission(); FullMode.ensure(a) }
+            "fullPair" -> {
+                if (Build.VERSION.SDK_INT >= 33) a.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 8)
+                Pairing.start(a); a.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+            }
+            "fullConnect" -> FullMode.connectSoon(a)
             "copyReport" -> {
                 (a.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
                     .setPrimaryClip(ClipData.newPlainText("report", Engine.getString(a, "detective")))

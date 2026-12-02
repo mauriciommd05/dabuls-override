@@ -1,7 +1,6 @@
 package app.dabul.custos
 
-import android.net.LocalSocket
-import android.net.LocalSocketAddress
+import android.content.Context
 import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
@@ -15,16 +14,16 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
- * FULL MODE — runs in Shizuku's process as the system "shell" user.
+ * FULL MODE — runs inside the app.
  *
- * Chrome for Android exposes the Chrome DevTools Protocol on a local socket ("chrome_devtools_remote")
- * while USB debugging is on, and only lets root, shell or Chrome itself connect. From here we attach to every
- * Chrome tab and inject the same scripts the PC extension uses, in a private "isolated world" the website
- * can't see or tamper with. Messages from those scripts come back through a CDP binding to the app's engine.
+ * Chrome for Android exposes the Chrome DevTools Protocol on a local socket ("chrome_devtools_remote") while
+ * USB debugging is on. Android only lets its own debugging service open that socket, so every connection goes
+ * through Override's paired Wireless-debugging link (Adb.kt). We attach only to YouTube / Instagram / Facebook /
+ * X / Spotify tabs and inject the same scripts the PC extension uses, in a private "isolated world" the website
+ * can't see. Messages from those scripts come back through a CDP binding to the app's engine (Router).
  */
-class ChromeInjector : IChromeInjector.Stub() {
+class ChromeLink(private val ctx: Context) {
     @Volatile private var payload = ""
-    @Volatile private var cb: IInjectorCallback? = null
     @Volatile private var running = false
     private val sessions = ConcurrentHashMap<String, Session>()
     @Volatile private var lastError = ""
@@ -37,8 +36,10 @@ class ChromeInjector : IChromeInjector.Stub() {
         val SOCIAL = Regex("^https?://([a-z0-9-]+\\.)*(youtube\\.com|instagram\\.com|facebook\\.com|x\\.com|twitter\\.com|open\\.spotify\\.com)(/|$)")
     }
 
-    override fun start(p: String, callback: IInjectorCallback) {
-        payload = p; cb = callback
+    private fun onMessage(json: String): String = try { Router.handle(ctx, JSONObject(json), null).toString() } catch (_: Exception) { "null" }
+
+    fun start(p: String) {
+        payload = p
         if (running) { sessions.values.forEach { it.close() }; sessions.clear(); return }
         running = true
         thread(name = "override-scan", isDaemon = true) {
@@ -50,17 +51,18 @@ class ChromeInjector : IChromeInjector.Stub() {
         }
     }
 
-    override fun stop() { running = false; sessions.values.forEach { it.close() }; sessions.clear() }
+    fun stop() { running = false; sessions.values.forEach { it.close() }; sessions.clear() }
 
-    override fun status(): String = JSONObject().put("running", running).put("tabs", sessions.size)
+    fun status(): String = JSONObject().put("running", running).put("tabs", sessions.size)
         .put("sockets", JSONArray(sockets())).put("error", lastError).put("lastScan", lastScan).toString()
 
-    override fun destroy() { stop(); System.exit(0) }
-
-    /** Chrome's DevTools sockets, e.g. "chrome_devtools_remote" (Chrome) or "chrome_devtools_remote_1234". */
+    /** Chrome's DevTools sockets, e.g. "chrome_devtools_remote" (Chrome) or "chrome_devtools_remote_1234" (other Chromium browsers). */
     private fun sockets(): List<String> = try {
-        File("/proc/net/unix").readLines().mapNotNull { l -> l.trim().split(Regex("\\s+")).lastOrNull()?.takeIf { it.startsWith("@") && it.contains("devtools_remote") && !it.contains("webview") } }
-            .map { it.removePrefix("@") }.distinct()
+        val st = Adb.get(ctx).openStream("shell:cat /proc/net/unix")
+        val txt = st.openInputStream().readBytes().toString(Charsets.UTF_8)
+        try { st.close() } catch (_: Exception) { }
+        txt.lines().mapNotNull { l -> l.trim().split(Regex("\\s+")).lastOrNull()?.takeIf { it.startsWith("@") && it.contains("devtools_remote") && !it.contains("webview") } }
+            .map { it.removePrefix("@") }.distinct().ifEmpty { listOf("chrome_devtools_remote") }
     } catch (_: Exception) { listOf("chrome_devtools_remote") }
 
     private fun scan() {
@@ -85,17 +87,32 @@ class ChromeInjector : IChromeInjector.Stub() {
     }
 
     // ---------- tiny HTTP + WebSocket client over a local socket ----------
-    private fun connect(sock: String) = LocalSocket().apply { connect(LocalSocketAddress(sock, LocalSocketAddress.Namespace.ABSTRACT)); soTimeout = 0 }
+    /** A raw byte pipe to Chrome's socket, opened by Android's debugging service on our behalf. */
+    private class Pipe(val input: InputStream, val output: OutputStream, val closer: () -> Unit) { fun close() { try { closer() } catch (_: Exception) { } } }
+    private fun connect(sock: String): Pipe {
+        val st = Adb.get(ctx).openStream("localabstract:$sock")
+        return Pipe(st.openInputStream(), st.openOutputStream()) { st.close() }
+    }
 
     private fun httpGet(sock: String, path: String): String {
         val s = connect(sock)
-        s.soTimeout = 3000
         try {
-            s.outputStream.write("GET $path HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray())
-            val raw = s.inputStream.readBytes().toString(Charsets.UTF_8)
+            s.output.write("GET $path HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray()); s.output.flush()
+            val raw = readHttp(s.input)
             val body = raw.substringAfter("\r\n\r\n")
             return if (raw.lowercase().contains("transfer-encoding: chunked")) dechunk(body) else body
         } finally { try { s.close() } catch (_: Exception) { } }
+    }
+
+    /** Reads one HTTP response (headers + body) without waiting for the stream to close. */
+    private fun readHttp(inp: InputStream): String {
+        val head = StringBuilder()
+        while (!head.endsWith("\r\n\r\n")) { val c = inp.read(); if (c < 0) break; head.append(c.toChar()) }
+        val h = head.toString()
+        val len = Regex("(?i)content-length:\\s*(\\d+)").find(h)?.groupValues?.get(1)?.toIntOrNull()
+        val body = if (len != null) { val b = ByteArray(len); var off = 0; while (off < len) { val r = inp.read(b, off, len - off); if (r < 0) break; off += r }; String(b, 0, off, Charsets.UTF_8) }
+                   else inp.readBytes().toString(Charsets.UTF_8)
+        return h + body
     }
 
     private fun dechunk(b: String): String {
@@ -110,7 +127,7 @@ class ChromeInjector : IChromeInjector.Stub() {
     }
 
     private inner class Session(val sock: String, val targetId: String) {
-        private lateinit var s: LocalSocket
+        private lateinit var s: Pipe
         private lateinit var input: InputStream
         private lateinit var output: OutputStream
         private val ids = AtomicInteger(1)
@@ -120,7 +137,7 @@ class ChromeInjector : IChromeInjector.Stub() {
         fun close() { open = false; try { s.close() } catch (_: Exception) { } }
 
         fun run() {
-            s = connect(sock); input = s.inputStream; output = s.outputStream
+            s = connect(sock); input = s.input; output = s.output
             val key = Base64.encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) }, Base64.NO_WRAP)
             output.write(("GET /devtools/page/$targetId HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                 "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray())
@@ -154,7 +171,7 @@ class ChromeInjector : IChromeInjector.Stub() {
                     val ctx = p.getInt("executionContextId")
                     val req = JSONObject(p.getString("payload"))
                     thread(isDaemon = true) {
-                        val resp = try { cb?.onMessage(req.getJSONObject("msg").toString()) ?: "null" } catch (_: Exception) { "null" }
+                        val resp = onMessage(req.getJSONObject("msg").toString())
                         send("Runtime.evaluate", JSONObject().put("contextId", ctx)
                             .put("expression", "window.__overrideReply && window.__overrideReply(${req.getInt("id")}, $resp)"))
                     }

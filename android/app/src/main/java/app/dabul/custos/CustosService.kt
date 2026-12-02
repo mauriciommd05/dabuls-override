@@ -86,7 +86,7 @@ class CustosService : AccessibilityService() {
                 val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
                 FullMode.ensure(this@CustosService)
                 if (FullMode.active(this@CustosService)) Engine.setFlag(this@CustosService, "fullWanted", true)
-                else if (Engine.flag(this@CustosService, "fullWanted") && !FullMode.shizukuRunning()) remindShizuku()
+                else if (Engine.flag(this@CustosService, "fullWanted") && !FullMode.connected(this@CustosService)) remindShizuku()
                 // in Full mode the scripts inside Chrome count website time themselves
                 val webCounted = URL_BARS.containsKey(fgPkg) && !FullMode.active(this@CustosService)
                 val site = APP_SITE[fgPkg] ?: if (webCounted) webSite else null
@@ -452,11 +452,11 @@ class CustosService : AccessibilityService() {
         reminded = true
         val nm = getSystemService(android.app.NotificationManager::class.java)
         nm.createNotificationChannel(android.app.NotificationChannel("full", "Full mode", android.app.NotificationManager.IMPORTANCE_DEFAULT))
-        val open = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-        val pi = open?.let { android.app.PendingIntent.getActivity(this, 1, it, android.app.PendingIntent.FLAG_IMMUTABLE) }
+        val open = Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pi = android.app.PendingIntent.getActivity(this, 1, open, android.app.PendingIntent.FLAG_IMMUTABLE)
         val n = android.app.Notification.Builder(this, "full").setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle("Override: Chrome Full mode is off")
-            .setContentText("Your phone restarted. Open Shizuku and tap Start (10 seconds).")
+            .setContentText("Turn Wireless debugging back on (on Wi-Fi). Override reconnects by itself.")
             .setContentIntent(pi).setAutoCancel(true).build()
         nm.notify(21, n)
     }
