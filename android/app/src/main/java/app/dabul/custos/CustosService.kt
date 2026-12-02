@@ -584,10 +584,11 @@ class CustosService : AccessibilityService() {
         val area = Rect(r.left, maxOf(r.top, dp(40)), r.right, minOf(r.bottom, sh - dp(56)))
         showShield(pkg, area, msg)
         // the app moving to another video by itself (auto-advance): leave the viewer
-        if (e0 != null && e0.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && e0.scrollY >= 0) {
+        val ev = e0
+        if (ev != null && ev.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && ev.scrollY >= 0) {
             val now = System.currentTimeMillis()
-            if (shieldBaseY < 0 || now - shieldSince < 1500) shieldBaseY = e0.scrollY
-            else if (kotlin.math.abs(e0.scrollY - shieldBaseY) > r.height() / 2 && debounce() && breakerOk()) {
+            if (shieldBaseY < 0 || now - shieldSince < 1500) shieldBaseY = ev.scrollY
+            else if (kotlin.math.abs(ev.scrollY - shieldBaseY) > r.height() / 2 && debounce() && breakerOk()) {
                 flash(800); performGlobalAction(GLOBAL_ACTION_BACK); toast(msg); shieldBaseY = -1
             }
         }
