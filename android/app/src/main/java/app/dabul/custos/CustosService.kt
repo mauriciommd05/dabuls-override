@@ -286,7 +286,6 @@ class CustosService : AccessibilityService() {
                 if (rules.optBoolean("singleReel", true)) {
                     // on a reel's page the layer goes up straight away, from the address alone
                     if (id != null) { webShield(pkg, webTop, screenH, "One reel at a time"); return false }
-                    if (swipeShield(pkg, root, "One reel at a time")) return false
                 }
                 if (shieldPkg == pkg) hideShield()
                 if (path.startsWith("/explore") && !path.startsWith("/explore/tags") && rules.optBoolean("blankExplore", true)) {
@@ -309,7 +308,6 @@ class CustosService : AccessibilityService() {
                 if (swipe(id, rules.optBoolean("singleReel", true), "One reel at a time", "swipe_facebook")) return false
                 if (rules.optBoolean("singleReel", true)) {
                     if (id != null) { webShield(pkg, webTop, screenH, "One reel at a time"); return false }
-                    if (swipeShield(pkg, root, "One reel at a time")) return false
                 }
                 if (shieldPkg == pkg) hideShield()
             }
@@ -520,7 +518,7 @@ class CustosService : AccessibilityService() {
         val sw = resources.displayMetrics.widthPixels; val sh = resources.displayMetrics.heightPixels
         var best: Pager? = null
         walk(root, 0) { n ->
-            if (best != null || !n.isScrollable) return@walk
+            if (best != null || !n.isScrollable || (n.className?.toString() ?: "").contains("WebView")) return@walk
             val r = Rect(); n.getBoundsInScreen(r)
             if (r.width() < sw * 0.9 || r.height() < sh * 0.85) return@walk
             val kids = (0 until minOf(n.childCount, 8)).mapNotNull { n.getChild(it) }
