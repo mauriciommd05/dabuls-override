@@ -86,6 +86,9 @@ class CustosService : AccessibilityService() {
     private var cover: FrameLayout? = null
     private var lastDetective = 0L
     private var lastScrollLog = 0L
+    private var lastProc = 0L
+    private var trailing = false
+    private var replaying = false
 
     override fun onServiceConnected() {
         Crash.install(this)
@@ -129,6 +132,7 @@ class CustosService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         val pkg = e.packageName?.toString() ?: return
         if (pkg == packageName) return
+        e0 = e
         if (e.eventType and HANDLED == 0) return
         curPkg = pkg   // Chrome needs us to listen to everything; we only act on these
         try {
@@ -406,7 +410,7 @@ class CustosService : AccessibilityService() {
         val root = rootInActiveWindow ?: return cover != null
         // the Reels tab: a full-screen reel viewer right after tapping Reels (or with the Reels tab selected)
         if (s.optBoolean("blockReelsTab", true)) {
-            val reelsTabSel = id(root, IG, rr("reelsTabIds"))?.isSelected == true || selectedTab(root).contains("reels")
+            val reelsTabSel = tabSelected(root, IG, rr("reelsTabIds"))
             if ((now - igReelsClick < 4000 || reelsTabSel) && findPager(root) != null) {
                 igReelsClick = 0L; flash(900); block("The Reels feed is off", "reels_tab_instagram"); return false
             }
@@ -420,7 +424,7 @@ class CustosService : AccessibilityService() {
             val bar = searchBar(root)
             val barBottom = bar?.let { Rect().also { r -> it.getBoundsInScreen(r) }.bottom } ?: 0
             // Explore = the search box at the top with a grid of tiles under it (works whatever Instagram names its screens)
-            if (!typing && bar != null && (igExplore || id(root, IG, rr("searchTabIds"))?.isSelected == true || exploreGrid(root, barBottom))) {
+            if (!typing && bar != null && (igExplore || tabSelected(root, IG, rr("searchTabIds")) || exploreGrid(root, barBottom))) {
                 val top = barBottom + dp(6)
                 val bottom = Rect().also { r -> id(root, IG, rr("tabBarIds"))?.getBoundsInScreen(r) }.top.takeIf { it > top } ?: tabBarTop(root)
                 showCover(top, bottom, "Explore is blank.\nUse the search bar.")
@@ -566,6 +570,9 @@ class CustosService : AccessibilityService() {
     private var lastShieldToast = 0L
 
     /** Returns true while a full-screen viewer is on screen. */
+    private var e0: AccessibilityEvent? = null
+    private var shieldBaseY = -1
+    private var shieldSince = 0L
     private fun swipeShield(pkg: String, root: AccessibilityNodeInfo, msg: String): Boolean {
         val p = findPager(root)
         pagerSeen = p != null
@@ -573,8 +580,17 @@ class CustosService : AccessibilityService() {
         val edit = findEdit(root)
         if (edit?.isFocused == true || sheetOpen(root, p)) { hideShield(); return true }
         val r = p.rect
-        val area = Rect(r.left, r.top + (r.height() * 0.14).toInt(), r.left + (r.width() * 0.78).toInt(), r.bottom - (r.height() * 0.22).toInt())
+        val sh = resources.displayMetrics.heightPixels
+        val area = Rect(r.left, maxOf(r.top, dp(40)), r.right, minOf(r.bottom, sh - dp(56)))
         showShield(pkg, area, msg)
+        // the app moving to another video by itself (auto-advance): leave the viewer
+        if (e0 != null && e0.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && e0.scrollY >= 0) {
+            val now = System.currentTimeMillis()
+            if (shieldBaseY < 0 || now - shieldSince < 1500) shieldBaseY = e0.scrollY
+            else if (kotlin.math.abs(e0.scrollY - shieldBaseY) > r.height() / 2 && debounce() && breakerOk()) {
+                flash(800); performGlobalAction(GLOBAL_ACTION_BACK); toast(msg); shieldBaseY = -1
+            }
+        }
         return true
     }
 
@@ -599,13 +615,16 @@ class CustosService : AccessibilityService() {
             PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.START; x = area.left; y = area.top }
         val v = View(this)
         var x0 = 0f; var y0 = 0f; var t0 = 0L; var moved = false
+        val pts = ArrayList<Pair<Float, Float>>()
         val slop = dp(14)
         v.setOnTouchListener { _, ev ->
             when (ev.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { x0 = ev.rawX; y0 = ev.rawY; t0 = ev.eventTime; moved = false }
-                MotionEvent.ACTION_MOVE -> if (kotlin.math.abs(ev.rawX - x0) > slop || kotlin.math.abs(ev.rawY - y0) > slop) moved = true
+                MotionEvent.ACTION_DOWN -> { x0 = ev.rawX; y0 = ev.rawY; t0 = ev.eventTime; moved = false; pts.clear(); pts.add(ev.rawX to ev.rawY) }
+                MotionEvent.ACTION_MOVE -> { pts.add(ev.rawX to ev.rawY); if (kotlin.math.abs(ev.rawX - x0) > slop || kotlin.math.abs(ev.rawY - y0) > slop) moved = true }
                 MotionEvent.ACTION_UP -> {
+                    pts.add(ev.rawX to ev.rawY)
                     if (!moved) passTap(ev.rawX, ev.rawY, (ev.eventTime - t0).coerceIn(40L, 1500L))
+                    else if (kotlin.math.abs(ev.rawX - x0) > kotlin.math.abs(ev.rawY - y0) * 1.5f) passDrag(ArrayList(pts), (ev.eventTime - t0).coerceIn(80L, 3000L))
                     else if (kotlin.math.abs(ev.rawY - y0) > kotlin.math.abs(ev.rawX - x0)) {
                         val now = System.currentTimeMillis()
                         if (now - lastShieldToast > 4000) { lastShieldToast = now; toast(msg); Engine.bump(this, "events", "swipe_stopped") }
@@ -614,7 +633,7 @@ class CustosService : AccessibilityService() {
             }
             true
         }
-        try { wm.addView(v, lp); shield = v; shieldLp = lp; shieldRect = Rect(area); shieldPkg = pkg } catch (_: Exception) { }
+        try { wm.addView(v, lp); shield = v; shieldLp = lp; shieldRect = Rect(area); shieldPkg = pkg; shieldSince = System.currentTimeMillis(); shieldBaseY = -1 } catch (_: Exception) { }
     }
 
     /** Hands a tap (or hold) to the app underneath: the layer steps aside for a moment and the tap is replayed. */
@@ -638,6 +657,29 @@ class CustosService : AccessibilityService() {
             if (!ok) h.post(restore)
         }, 30)
         h.postDelayed(restore, ms + 1500)   // never stays see-through or stuck
+    }
+
+    /** Hands a sideways drag (seek bar, carousel) to the app underneath, replayed along the same path. */
+    private fun passDrag(pts: List<Pair<Float, Float>>, ms: Long) {
+        val v = shield ?: return; val lp = shieldLp ?: return
+        val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        try { wm.updateViewLayout(v, lp) } catch (_: Exception) { }
+        val restore = Runnable {
+            val sv = shield; val slp = shieldLp
+            if (sv != null && slp != null) { slp.flags = slp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv(); try { wm.updateViewLayout(sv, slp) } catch (_: Exception) { } }
+        }
+        val path = Path().apply { moveTo(pts[0].first, pts[0].second); for (p in pts.drop(1)) lineTo(p.first, p.second) }
+        h.postDelayed({
+            val ok = try {
+                dispatchGesture(GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(path, 0, ms)).build(), object : GestureResultCallback() {
+                    override fun onCompleted(d: GestureDescription?) { h.postDelayed(restore, 60) }
+                    override fun onCancelled(d: GestureDescription?) { h.postDelayed(restore, 60) }
+                }, null)
+            } catch (_: Exception) { false }
+            if (!ok) h.post(restore)
+        }, 30)
+        h.postDelayed(restore, ms + 1500)
     }
 
     private fun hideShield() {
@@ -665,6 +707,14 @@ class CustosService : AccessibilityService() {
         val sw = resources.displayMetrics.widthPixels
         val hgt = screenH - webTop
         showShield(pkg, Rect(0, webTop + (hgt * 0.14).toInt(), (sw * 0.78).toInt(), screenH - (hgt * 0.24).toInt()), msg)
+    }
+
+    /** A tab (by ID) counts as selected when it, or its icon inside it, is selected. */
+    private fun tabSelected(root: AccessibilityNodeInfo, pkg: String, ids: List<String>): Boolean {
+        val t = id(root, pkg, ids) ?: return false
+        if (t.isSelected) return true
+        for (i in 0 until t.childCount) if (t.getChild(i)?.isSelected == true) return true
+        return false
     }
 
     /** The selected bottom tab's label ("reels", "search and explore"…), if the app exposes it. */
@@ -704,6 +754,7 @@ class CustosService : AccessibilityService() {
 
     // ---------- safety: nothing of Override's may ever stay on screen by mistake ----------
     private val flashes = ArrayList<Pair<View, Long>>()
+    private var lastShieldCheck = 0L
     private var coverPkg = ""
     private var curPkg = ""
     private val watchdog = object : Runnable {
@@ -723,7 +774,7 @@ class CustosService : AccessibilityService() {
                     val other = top.isNotEmpty() && top != packageName && top != "com.android.systemui" && !top.contains("inputmethod")
                     if (cover != null && other && top != coverPkg && now > holdCoverUntil) hideCover()
                     if (shield != null && other && top != shieldPkg) hideShield()
-                    if (shield != null && top == shieldPkg && !URL_BARS.containsKey(top) && root != null && findPager(root) == null) hideShield()
+                    if (shield != null && top == shieldPkg && !URL_BARS.containsKey(top) && root != null && now - lastShieldCheck > 1200) { lastShieldCheck = now; if (findPager(root) == null) hideShield() }
                 }
             } catch (_: Exception) { }
             h.postDelayed(this, 600)
@@ -777,10 +828,38 @@ class CustosService : AccessibilityService() {
         if (danger && debounce()) { performGlobalAction(GLOBAL_ACTION_BACK); show("guard", pkg) }
     }
 
+    /*
+     * Reading the screen costs a call into the other app for every item, so it is done ONCE per screen state
+     * (reused for 150 ms by every check) and skips anything not visible: hidden pages, off-screen tabs.
+     * Before this, busy screens like Instagram's Explore were read many times per second and the app fell behind.
+     */
+    private var snapRoot: AccessibilityNodeInfo? = null
+    private var snapAt = 0L
+    private var snapList: List<AccessibilityNodeInfo> = emptyList()
+
+    private fun snapshot(root: AccessibilityNodeInfo): List<AccessibilityNodeInfo> {
+        val now = android.os.SystemClock.uptimeMillis()
+        if (root == snapRoot && now - snapAt < 150) return snapList
+        val out = ArrayList<AccessibilityNodeInfo>(256)
+        val sw = resources.displayMetrics.widthPixels; val sh = resources.displayMetrics.heightPixels
+        fun collect(n: AccessibilityNodeInfo, d: Int) {
+            if (d > 30 || out.size > 2500) return
+            if (d > 0) {
+                if (!n.isVisibleToUser) return
+                val r = Rect(); n.getBoundsInScreen(r)
+                if (r.right <= 0 || r.bottom <= 0 || r.left >= sw || r.top >= sh || r.width() <= 0 || r.height() <= 0) return
+            }
+            out.add(n)
+            for (i in 0 until n.childCount) n.getChild(i)?.let { collect(it, d + 1) }
+        }
+        collect(root, 0)
+        snapRoot = root; snapAt = now; snapList = out
+        return out
+    }
+
     private fun walk(n: AccessibilityNodeInfo?, depth: Int, f: (AccessibilityNodeInfo) -> Unit) {
-        if (n == null || depth > 30) return
-        f(n)
-        for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1, f)
+        if (n == null) return
+        for (x in snapshot(n)) f(x)
     }
 
     // ---------- detective mode: screen IDs and the address bar only ----------
@@ -794,7 +873,7 @@ class CustosService : AccessibilityService() {
             val src = e.source; val r = Rect(); src?.getBoundsInScreen(r)
             java.io.File(dir, "events.txt").appendText("$ts $pkg type=${e.eventType} cls=${e.className} src=${src?.viewIdResourceName} srcCls=${src?.className} b=${r.toShortString()} from=${e.fromIndex} to=${e.toIndex} n=${e.itemCount} sx=${e.scrollX} sy=${e.scrollY} dy=${e.scrollDeltaY} desc=${e.contentDescription?.toString()?.take(40)} text=${e.text.joinToString("|").take(60)} shield=${shield != null} viewer=$pagerSeen\n")
         }
-        if (now - lastDump < 1500) return
+        if (now - lastDump < 3000) return
         lastDump = now
         val root = rootInActiveWindow ?: return
         val sb = StringBuilder("# $ts pkg=$pkg event=${e.eventType} cls=${e.className} screen=${resources.displayMetrics.widthPixels}x${resources.displayMetrics.heightPixels}\n")
@@ -802,6 +881,7 @@ class CustosService : AccessibilityService() {
         fun node(n: AccessibilityNodeInfo, d: Int) {
             if (d > 45) return
             val r = Rect(); n.getBoundsInScreen(r)
+            if (d > 0 && (!n.isVisibleToUser || r.width() <= 0 || r.height() <= 0)) return
             val f = buildString {
                 if (n.isScrollable) append("S"); if (n.isClickable) append("C"); if (n.isLongClickable) append("L")
                 if (n.isSelected) append("*"); if (n.isFocused) append("F"); if (n.isEditable) append("E"); if (!n.isVisibleToUser) append("h")
