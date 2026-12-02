@@ -147,7 +147,8 @@ function renderPhone(st) {
 }
 const FULL = [
   ["fullPaired", "Pair with Wireless debugging (one time)", "On Wi-Fi: Developer options → turn on USB debugging and Wireless debugging. Tap Pair → in Settings tap the words “Wireless debugging” → “Pair device with pairing code” → pull down the notification from Override → Enter code → type the 6 digits.", "fullPair", "Pair"],
-  ["fullConnected", "Connected", "Happens by itself while Wireless debugging is on. After a phone restart, just switch Wireless debugging back on.", "fullConnect", "Connect now"]
+  ["fullConnected", "Connected", "Happens by itself while Wireless debugging is on.", "fullConnect", "Connect now"],
+  ["fullAuto", "Automatic after restarts", "Switches on by itself after the first connection: from then on, Override turns Wireless debugging back on whenever you're on Wi-Fi.", null, ""]
 ];
 function renderFull(st) {
   const B = $("fullBox"); B.innerHTML = "";
@@ -156,7 +157,7 @@ function renderFull(st) {
   for (const [k, title, help, fix, label] of FULL) {
     const r = el("div", { className: "row" });
     r.append(el("div", { className: "l" }, el("b", { textContent: (st[k] ? "[✓] " : "[ ] ") + title, className: st[k] ? "ok" : "" }), el("small", { textContent: help })));
-    if (!st[k]) { const b = el("button", { className: "btn small", textContent: label }); b.onclick = () => send({ type: "phoneFix", what: fix }); r.append(b); }
+    if (!st[k] && fix) { const b = el("button", { className: "btn small", textContent: label }); b.onclick = () => send({ type: "phoneFix", what: fix }); r.append(b); }
     B.append(r);
   }
   const fs = st.fullStatus || {};

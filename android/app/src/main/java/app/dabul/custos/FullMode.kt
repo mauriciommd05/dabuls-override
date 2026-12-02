@@ -23,21 +23,48 @@ object FullMode {
 
     fun connectSoon(c: Context) { lastTry = 0; ensure(c) }
 
+    /**
+     * After a restart Android switches Wireless debugging off. Once Override has granted itself
+     * WRITE_SECURE_SETTINGS (done automatically, once, over its own debugging link), it switches
+     * Wireless debugging back on by itself whenever the phone is on Wi-Fi.
+     */
+    fun autoWireless(c: Context) {
+        if (!Setup.canEnforceDns(c)) return
+        try {
+            val cm = c.getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = cm.getNetworkCapabilities(cm.activeNetwork)
+            if (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) != true) return
+            val cr = c.contentResolver
+            if (android.provider.Settings.Global.getInt(cr, "adb_enabled", 0) != 1) android.provider.Settings.Global.putInt(cr, "adb_enabled", 1)
+            if (android.provider.Settings.Global.getInt(cr, "adb_wifi_enabled", 0) != 1) android.provider.Settings.Global.putInt(cr, "adb_wifi_enabled", 1)
+        } catch (_: Throwable) { }
+    }
+
+    /** One-time: ask the debugging service to give Override the permission used for auto Wireless debugging and DNS self-repair. */
+    private fun grantSelf(c: Context) {
+        if (Setup.canEnforceDns(c)) return
+        try {
+            val st = Adb.get(c).openStream("shell:pm grant ${c.packageName} android.permission.WRITE_SECURE_SETTINGS")
+            st.openInputStream().readBytes(); st.close()
+        } catch (_: Throwable) { }
+    }
+
     /** Call often (every tick): connects when paired, starts the Chrome link, records health. */
     fun ensure(c: Context) {
         val ctx = c.applicationContext
         if (!paired(ctx)) return
+        if (!connected(ctx)) autoWireless(ctx)
         if (!connected(ctx)) {
             if (connecting || System.currentTimeMillis() - lastTry < 20_000) return
             connecting = true; lastTry = System.currentTimeMillis()
             thread(isDaemon = true) {
                 try { Adb.get(ctx).connectTls(ctx, 8_000) } catch (_: Throwable) { }
                 connecting = false
-                if (connected(ctx)) startLink(ctx)
+                if (connected(ctx)) { grantSelf(ctx); startLink(ctx) }
             }
             return
         }
-        if (link == null) startLink(ctx)
+        if (link == null) { thread(isDaemon = true) { grantSelf(ctx) }; startLink(ctx) }
         try {
             val st = JSONObject(link?.status() ?: "{}")
             lastStatus = st

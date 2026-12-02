@@ -75,6 +75,7 @@ class CustosService : AccessibilityService() {
 
     override fun onServiceConnected() {
         Engine.installedAt(this)
+        FullMode.autoWireless(this)   // right after a restart: Wireless debugging back on (when on Wi-Fi)
         FullMode.ensure(this)
         h.postDelayed(tick, 15_000)
         Thread { adult.size }.start()
@@ -456,7 +457,7 @@ class CustosService : AccessibilityService() {
         val pi = android.app.PendingIntent.getActivity(this, 1, open, android.app.PendingIntent.FLAG_IMMUTABLE)
         val n = android.app.Notification.Builder(this, "full").setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle("Override: Chrome Full mode is off")
-            .setContentText("Turn Wireless debugging back on (on Wi-Fi). Override reconnects by itself.")
+            .setContentText("Connect to Wi-Fi: Override turns Wireless debugging back on and reconnects by itself. If not, tap here.")
             .setContentIntent(pi).setAutoCancel(true).build()
         nm.notify(21, n)
     }

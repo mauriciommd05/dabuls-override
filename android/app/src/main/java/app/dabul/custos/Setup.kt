@@ -60,6 +60,7 @@ object Setup {
         .put("battery", (c.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).isIgnoringBatteryOptimizations(c.packageName))
         .put("fullPaired", FullMode.paired(c))
         .put("fullConnected", FullMode.connected(c))
+        .put("fullAuto", canEnforceDns(c))
         .put("fullActive", FullMode.active(c))
         .put("fullStatus", FullMode.lastStatus)
 
