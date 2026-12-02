@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.graphics.Path
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityWindowInfo
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -210,7 +211,8 @@ class CustosService : AccessibilityService() {
         }
         val prevSite = webSite
         webSite = site
-        if (site == null) { lastItem = null; if (shieldPkg == pkg) hideShield(); return false }
+        if (shieldPkg == pkg && site != "instagram" && site != "facebook") hideShield()
+        if (site == null) { lastItem = null; return false }
         // Full mode: the extension's own scripts are running inside this page, so nothing to cover here
         if (FullMode.activeFor(site)) return false
         if (site != prevSite) { lastItem = null; enterSite(site, true) }
@@ -229,7 +231,8 @@ class CustosService : AccessibilityService() {
                 }
                 val ytEdit = findEdit(root)
                 if (ytEdit?.isFocused == true && rules.optBoolean("hideRecs", true)) {
-                    // YouTube's search box is open: past searches stay, suggested videos under them are covered
+                    // YouTube's search box is open: everything under it is covered (suggested videos included).
+                    // Type and press Enter (or the search key on the keyboard) as usual.
                     val w = resources.displayMetrics.widthPixels
                     val eb = Rect().also { ytEdit.getBoundsInScreen(it) }.bottom
                     var vt = Int.MAX_VALUE
@@ -237,8 +240,9 @@ class CustosService : AccessibilityService() {
                         val t = (n.text ?: n.contentDescription)?.toString()?.trim() ?: return@walk
                         if (t.length <= 8 && DURATION.matches(t)) { val r = Rect(); n.getBoundsInScreen(r); if (r.top > eb) vt = minOf(vt, r.bottom - w * 9 / 16 - dp(12)) }
                     }
-                    if (vt != Int.MAX_VALUE) { showCover(maxOf(vt, eb + dp(4)), screenH, "No suggested videos."); return true }
-                    return false
+                    val top = if (vt != Int.MAX_VALUE) maxOf(vt, eb + dp(4)) else eb + dp(4)
+                    showCover(top, imeTop() ?: screenH, "")
+                    return true
                 }
                 val feed = path.isEmpty() || path == "/" || path.startsWith("/?") ||
                     (rules.optBoolean("blankFeeds", true) && Regex("^/(feed/(trending|explore|subscriptions)|gaming|podcasts)").containsMatchIn(path))
@@ -246,38 +250,44 @@ class CustosService : AccessibilityService() {
                     showCover(webTop + dp(52), screenH, "Search for what you came for.\nTap the search icon above.")
                     return true
                 }
-                if (path.startsWith("/watch") && rules.optBoolean("hideRecs", true)) {
+                if (path.startsWith("/watch") && rules.optBoolean("hideRecs", true) &&
+                    resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
                     val panelOpen = root.findAccessibilityNodeInfosByText("Add a comment").isNotEmpty() || root.findAccessibilityNodeInfosByText("Adicione um comentário").isNotEmpty()
                     if (panelOpen) return false
                     val w = resources.displayMetrics.widthPixels
-                    val playerBottom = webTop + w * 9 / 16           // the player stays pinned at the top on m.youtube.com
-                    var top = Int.MAX_VALUE
-                    // 1) the "Comments" box: recommendations start right under it
+                    // YouTube's top bar + the player, which stays pinned at the top of m.youtube.com
+                    val playerBottom = webTop + dp(48) + w * 9 / 16
+                    // From the very first moment everything under the player is covered (no waiting, nothing glimpsed).
+                    // When Chrome tells us where the recommendations begin, the title/comments above them are uncovered.
+                    var top = playerBottom + dp(4)
+                    var exact = Int.MAX_VALUE
                     COMMENTS.asSequence().flatMap { root.findAccessibilityNodeInfosByText(it).asSequence() }
                         .firstOrNull { n -> val t = (n.text ?: n.contentDescription ?: "").toString(); COMMENTS.any { t.startsWith(it) } }
-                        ?.let { c -> val r = Rect(); c.getBoundsInScreen(r); if (r.bottom > playerBottom) top = minOf(top, r.bottom + dp(10)) }
-                    // 2) any video length label ("12:34") under the player = a recommended video's thumbnail
+                        ?.let { c -> val r = Rect(); c.getBoundsInScreen(r); if (r.bottom > playerBottom) exact = minOf(exact, r.bottom + dp(10)) }
                     walk(root, 0) { n ->
                         val t = (n.text ?: n.contentDescription)?.toString()?.trim() ?: return@walk
                         if (t.length <= 8 && DURATION.matches(t)) {
                             val r = Rect(); n.getBoundsInScreen(r)
-                            if (r.top > playerBottom + dp(100)) top = minOf(top, r.bottom - w * 9 / 16 - dp(12))
+                            if (r.top > playerBottom + dp(60)) exact = minOf(exact, r.bottom - w * 9 / 16 - dp(12))
                         }
                     }
-                    if (top != Int.MAX_VALUE) {
-                        val t = maxOf(top, playerBottom + dp(4))
-                        if (t < screenH - dp(40)) { showCover(t, screenH, "No recommendations."); return true }
-                    }
+                    if (exact != Int.MAX_VALUE) top = maxOf(exact, playerBottom + dp(4))
+                    if (top < screenH - dp(24)) { showCover(top, screenH, "No recommendations."); return true }
                 }
             }
             "instagram" -> {
                 if (Regex("^/reels/?$").containsMatchIn(path) && rules.optBoolean("blockReelsTab", true)) { stop("The Reels feed is off", "reels_tab_instagram"); return false }
                 val id = Regex("^/reels?/([A-Za-z0-9_-]{5,})").find(path)?.groupValues?.get(1)
                 if (swipe(id, rules.optBoolean("singleReel", true), "One reel at a time", "swipe_instagram")) return false
-                if (rules.optBoolean("singleReel", true) && swipeShield(pkg, root, "One reel at a time")) return false
-                if (Regex("^/explore/?$").containsMatchIn(path) && rules.optBoolean("blankExplore", true)) {
+                if (rules.optBoolean("singleReel", true)) {
+                    // on a reel's page the layer goes up straight away, from the address alone
+                    if (id != null) { webShield(pkg, webTop, screenH, "One reel at a time"); return false }
+                    if (swipeShield(pkg, root, "One reel at a time")) return false
+                }
+                if (shieldPkg == pkg) hideShield()
+                if (path.startsWith("/explore") && !path.startsWith("/explore/tags") && rules.optBoolean("blankExplore", true)) {
                     val edit = findEdit(root)
-                    if (edit?.isFocused == true) return false
+                    if (edit != null && typing(edit)) return false
                     val top = Rect().also { r -> edit?.getBoundsInScreen(r) }.bottom.takeIf { it > 0 } ?: (webTop + dp(60))
                     // leave Instagram's bottom bar (Home, profile…) usable
                     var navTop = screenH - dp(72)
@@ -293,7 +303,11 @@ class CustosService : AccessibilityService() {
                 if ((Regex("^/(reels?/?$|reel/\\?|watch/?$|watch/\\?(?!v=))").containsMatchIn(path)) && rules.optBoolean("blockReelsTab", true)) { stop("The video feed is off", "reels_tab_facebook"); return false }
                 val id = Regex("^/reels?/(\\d{5,})").find(path)?.groupValues?.get(1)
                 if (swipe(id, rules.optBoolean("singleReel", true), "One reel at a time", "swipe_facebook")) return false
-                if (rules.optBoolean("singleReel", true) && swipeShield(pkg, root, "One reel at a time")) return false
+                if (rules.optBoolean("singleReel", true)) {
+                    if (id != null) { webShield(pkg, webTop, screenH, "One reel at a time"); return false }
+                    if (swipeShield(pkg, root, "One reel at a time")) return false
+                }
+                if (shieldPkg == pkg) hideShield()
             }
             "x" -> {
                 val id = Regex("/status/(\\d+)/(video|photo)/").find(path)?.groupValues?.get(1)
@@ -402,7 +416,7 @@ class CustosService : AccessibilityService() {
         // Explore: blank under the search bar until you tap the search bar
         if (s.optBoolean("blankExplore", true)) {
             val edit = findEdit(root)
-            val typing = edit != null && (edit.isFocused || !edit.text.isNullOrEmpty())
+            val typing = edit != null && typing(edit)
             val bar = searchBar(root)
             val barBottom = bar?.let { Rect().also { r -> it.getBoundsInScreen(r) }.bottom } ?: 0
             // Explore = the search box at the top with a grid of tiles under it (works whatever Instagram names its screens)
@@ -569,7 +583,7 @@ class CustosService : AccessibilityService() {
         val sw = resources.displayMetrics.widthPixels; val sh = resources.displayMetrics.heightPixels
         var found = false
         walk(root, 0) { n ->
-            if (found || !n.isScrollable || n == p.node) return@walk
+            if (found || !n.isScrollable || n == p.node || inside(n, p.node)) return@walk
             val r = Rect(); n.getBoundsInScreen(r)
             if (r.width() > sw * 0.8 && r.height() > sh * 0.3 && r.top > p.rect.top + sh * 0.1 && r.height() < p.rect.height() * 0.9) found = true
         }
@@ -632,6 +646,27 @@ class CustosService : AccessibilityService() {
         shield = null; shieldLp = null; shieldPkg = ""
     }
 
+    private fun inside(n: AccessibilityNodeInfo, ancestor: AccessibilityNodeInfo): Boolean {
+        var c = n.parent; var i = 0
+        while (c != null && i < 25) { if (c == ancestor) return true; c = c.parent; i++ }
+        return false
+    }
+
+    /** Top edge of the keyboard, if it's open (Override's covers must never sit over the keyboard). */
+    private fun imeTop(): Int? = try {
+        windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.let { w -> Rect().also { w.getBoundsInScreen(it) }.top }
+    } catch (_: Exception) { null }
+
+    /** Really typing: the box has text, or it's focused with the keyboard open. */
+    private fun typing(edit: AccessibilityNodeInfo) = !edit.text.isNullOrEmpty() && edit.text.toString() != edit.hintText?.toString() || (edit.isFocused && imeTop() != null)
+
+    /** Reel page in a browser: the layer over the middle of the page, from the address alone. */
+    private fun webShield(pkg: String, webTop: Int, screenH: Int, msg: String) {
+        val sw = resources.displayMetrics.widthPixels
+        val hgt = screenH - webTop
+        showShield(pkg, Rect(0, webTop + (hgt * 0.14).toInt(), (sw * 0.78).toInt(), screenH - (hgt * 0.24).toInt()), msg)
+    }
+
     /** The selected bottom tab's label ("reels", "search and explore"…), if the app exposes it. */
     private fun selectedTab(root: AccessibilityNodeInfo): String {
         val sh = resources.displayMetrics.heightPixels
@@ -647,13 +682,13 @@ class CustosService : AccessibilityService() {
     /** Explore's grid: at least 6 tiles about a third of the screen wide under the search box. */
     private fun exploreGrid(root: AccessibilityNodeInfo, below: Int): Boolean {
         val sw = resources.displayMetrics.widthPixels
-        var n = 0
+        val tiles = HashSet<String>()
         walk(root, 0) { x ->
-            if (n >= 6 || !(x.isClickable || x.isLongClickable)) return@walk
+            if (tiles.size >= 6) return@walk
             val r = Rect(); x.getBoundsInScreen(r)
-            if (r.top >= below && r.width() in (sw * 0.27).toInt()..(sw * 0.37).toInt() && r.height() > sw * 0.25) n++
+            if (r.top >= below - dp(4) && r.width() in (sw * 0.27).toInt()..(sw * 0.37).toInt() && r.height() > sw * 0.25) tiles.add(r.toShortString())
         }
-        return n >= 6
+        return tiles.size >= 6
     }
 
     private fun tabBarTop(root: AccessibilityNodeInfo): Int {
@@ -683,9 +718,12 @@ class CustosService : AccessibilityService() {
                 flashes.removeAll { !it.first.isAttachedToWindow || it in stale }
                 if (km.isKeyguardLocked || !pm.isInteractive) { hideCover(); hideShield() }
                 else {
-                    val top = rootInActiveWindow?.packageName?.toString() ?: ""
-                    if (cover != null && top.isNotEmpty() && top != coverPkg && now > holdCoverUntil && !top.contains("inputmethod")) hideCover()
-                    if (shield != null) { val root = rootInActiveWindow; if (root == null || top != shieldPkg || findPager(root) == null) hideShield() }
+                    val root = rootInActiveWindow
+                    val top = root?.packageName?.toString() ?: ""
+                    val other = top.isNotEmpty() && top != packageName && top != "com.android.systemui" && !top.contains("inputmethod")
+                    if (cover != null && other && top != coverPkg && now > holdCoverUntil) hideCover()
+                    if (shield != null && other && top != shieldPkg) hideShield()
+                    if (shield != null && top == shieldPkg && !URL_BARS.containsKey(top) && root != null && findPager(root) == null) hideShield()
                 }
             } catch (_: Exception) { }
             h.postDelayed(this, 600)
