@@ -1,0 +1,10 @@
+/* DABUL's Override — Facebook */
+html[data-custos-fb-nav="off"] a[href*="/watch/"][role="link"]:not([href*="?v="]),
+html[data-custos-fb-nav="off"] a[href$="/watch"],
+html[data-custos-fb-nav="off"] a[href*="/reel/?s=tab"],
+html[data-custos-fb-nav="off"] a[href$="/reels/"],
+html[data-custos-fb-nav="off"] a[aria-label="Video"][href*="/watch"],
+html[data-custos-fb-nav="off"] a[aria-label="Watch"],
+html[data-custos-fb-nav="off"] a[aria-label="Reels"] { display: none !important; }
+
+html[data-custos-fb="feedblock"] [role="main"] { visibility: hidden !important; }

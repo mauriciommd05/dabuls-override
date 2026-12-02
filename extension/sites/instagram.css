@@ -1,0 +1,18 @@
+/* DABUL's Override — Instagram */
+/* Reels tab in the menu */
+html[data-custos-ig-reels="off"] a[href="/reels/"] { display: none !important; }
+
+/* Explore: keep the search box, remove the grid of posts/reels */
+html[data-custos-ig="explore"] main a[href^="/p/"],
+html[data-custos-ig="explore"] main a[href*="/reel/"],
+html[data-custos-ig="explore"] main a[href*="/reels/"],
+html[data-custos-ig="explore"] main video,
+html[data-custos-ig="explore"] main [role="tablist"] ~ div img { display: none !important; }
+
+/* Reels feed page (no specific reel): blank */
+html[data-custos-ig="reelsfeed"] main,
+html[data-custos-ig="reelsfeed"] section main { visibility: hidden !important; }
+
+/* Reels tab icon in the bottom / side navigation */
+html[data-custos-ig-reels="off"] nav a[href^="/reels/"],
+html[data-custos-ig-reels="off"] div[role="navigation"] a[href^="/reels/"] { display: none !important; }

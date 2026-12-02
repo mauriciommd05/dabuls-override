@@ -1,0 +1,71 @@
+/* DABUL's Override — YouTube. Page type is set on <html data-custos-yt="..."> by youtube.js */
+
+/* ---------- Home & feeds: blank ---------- */
+html[data-custos-yt="blank"] ytd-browse #primary,
+html[data-custos-yt="blank"] ytd-browse ytd-rich-grid-renderer,
+html[data-custos-yt="blank"] ytd-browse ytd-section-list-renderer,
+html[data-custos-yt="blank"] ytd-browse #header,
+html[data-custos-yt="blank"] ytd-feed-filter-chip-bar-renderer,
+html[data-custos-yt="blank"] ytm-browse,
+html[data-custos-yt="blank"] ytm-rich-grid-renderer,
+html[data-custos-yt="blank"] ytm-section-list-renderer,
+html[data-custos-yt="blank"] ytm-feed-filter-chip-bar-renderer,
+html[data-custos-yt="blank"] .chip-bar { display: none !important; }
+
+/* ---------- Watch page: no recommendations ---------- */
+html[data-custos-recs="off"] #related,
+html[data-custos-recs="off"] ytd-watch-next-secondary-results-renderer,
+html[data-custos-recs="off"] #secondary yt-lockup-view-model,
+html[data-custos-recs="off"] #secondary ytd-compact-video-renderer,
+html[data-custos-recs="off"] #secondary ytd-reel-shelf-renderer,
+html[data-custos-recs="off"] ytd-compact-autoplay-renderer,
+html[data-custos-recs="off"] .ytp-endscreen-content,
+html[data-custos-recs="off"] .ytp-autonav-endscreen-upnext-container,
+html[data-custos-recs="off"] .ytp-autonav-endscreen-countdown-overlay,
+html[data-custos-recs="off"] .ytp-fullscreen-grid,
+html[data-custos-recs="off"] .ytp-fullscreen-grid-peeking,
+html[data-custos-recs="off"] .ytp-suggestion-set,
+html[data-custos-recs="off"] .ytp-pause-overlay,
+html[data-custos-recs="off"] .videowall-endscreen,
+html[data-custos-recs="off"] ytd-merch-shelf-renderer,
+/* mobile watch page: video lists below the player */
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-video-with-context-renderer,
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-compact-video-renderer,
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-media-item,
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-rich-item-renderer,
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-rich-section-renderer,
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-item-section-renderer[data-content-type="related"],
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-compact-autoplay-renderer,
+html[data-custos-yt="watch"][data-custos-recs="off"] .related-items-container { display: none !important; }
+
+/* widen the video when the sidebar is gone */
+html[data-custos-recs="off"][data-custos-yt="watch"] ytd-watch-flexy #secondary { display: none !important; }
+
+/* ---------- Shorts everywhere ---------- */
+html[data-custos-shorts="off"] ytd-reel-shelf-renderer,
+html[data-custos-shorts="off"] ytd-rich-shelf-renderer[is-shorts],
+html[data-custos-shorts="off"] grid-shelf-view-model,
+html[data-custos-shorts="off"] ytm-reel-shelf-renderer,
+html[data-custos-shorts="off"] ytm-shorts-lockup-view-model,
+html[data-custos-shorts="off"] ytm-shorts-lockup-view-model-v2,
+html[data-custos-shorts="off"] ytd-guide-entry-renderer:has(a[title="Shorts"]),
+html[data-custos-shorts="off"] ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+html[data-custos-shorts="off"] ytm-pivot-bar-item-renderer:has(.pivot-shorts),
+html[data-custos-shorts="off"] yt-tab-shape[tab-title="Shorts"] { display: none !important; }
+
+/* ---------- Search results: keep videos you searched, drop "for you" shelves ---------- */
+html[data-custos-yt="results"] ytd-shelf-renderer,
+html[data-custos-yt="results"] ytd-horizontal-card-list-renderer,
+html[data-custos-yt="results"] ytd-reel-shelf-renderer,
+html[data-custos-yt="results"] ytm-shelf-renderer,
+html[data-custos-yt="results"] ytm-horizontal-card-list-renderer { display: none !important; }
+
+/* ---------- Side menu: hide Explore/Trending style entries ---------- */
+html[data-custos-feeds="off"] ytd-guide-entry-renderer:has(a[href^="/feed/trending"]),
+html[data-custos-feeds="off"] ytd-guide-entry-renderer:has(a[href^="/feed/explore"]),
+html[data-custos-feeds="off"] ytd-guide-entry-renderer:has(a[href^="/gaming"]),
+html[data-custos-feeds="off"] ytd-guide-entry-renderer:has(a[href^="/channel/UC4R8DWoMoI7CAwX8_LjQHig"]),
+html[data-custos-feeds="off"] ytd-guide-entry-renderer:has(a[href^="/feed/storefront"]) { display: none !important; }
+
+/* our own "search only" panel */
+custos-yt-home { display: block; }

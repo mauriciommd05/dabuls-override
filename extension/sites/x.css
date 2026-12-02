@@ -1,0 +1,12 @@
+/* DABUL's Override — X / Twitter */
+html[data-custos-x-trends="off"] [data-testid="sidebarColumn"] section:has([data-testid="trend"]),
+html[data-custos-x-trends="off"] [data-testid="sidebarColumn"] [aria-label*="Trending" i],
+html[data-custos-x-trends="off"] [data-testid="sidebarColumn"] aside,
+html[data-custos-x-trends="off"] [data-testid="sidebarColumn"] div:has(> [aria-label="Who to follow"]) { display: none !important; }
+
+/* Explore page: keep the search box, hide trends/videos below it */
+html[data-custos-x="explore"] [data-testid="primaryColumn"] [data-testid="cellInnerDiv"],
+html[data-custos-x="explore"] [data-testid="primaryColumn"] [role="tablist"] { display: none !important; }
+
+/* "For you" tab stays hidden; Following is the feed */
+html[data-custos-x-fy="off"] [data-custos-foryou] { display: none !important; }

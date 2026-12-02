@@ -1,0 +1,5 @@
+{
+  "_note": "Extra screen IDs for the Instagram and X apps. The phone app downloads this twice a day and adds it to its built-in list.",
+  "ig": { "viewerIds": [], "searchTabIds": [] },
+  "x": { "viewerIds": [] }
+}

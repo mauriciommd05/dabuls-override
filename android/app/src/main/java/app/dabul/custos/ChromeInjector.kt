@@ -1,0 +1,221 @@
+package app.dabul.custos
+
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.SecureRandom
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.thread
+
+/**
+ * FULL MODE — runs in Shizuku's process as the system "shell" user.
+ *
+ * Chrome for Android exposes the Chrome DevTools Protocol on a local socket ("chrome_devtools_remote")
+ * while USB debugging is on, and only lets root, shell or Chrome itself connect. From here we attach to every
+ * Chrome tab and inject the same scripts the PC extension uses, in a private "isolated world" the website
+ * can't see or tamper with. Messages from those scripts come back through a CDP binding to the app's engine.
+ */
+class ChromeInjector : IChromeInjector.Stub() {
+    @Volatile private var payload = ""
+    @Volatile private var cb: IInjectorCallback? = null
+    @Volatile private var running = false
+    private val sessions = ConcurrentHashMap<String, Session>()
+    @Volatile private var lastError = ""
+    @Volatile private var lastScan = 0L
+
+    companion object {
+        const val WORLD = "DABULOverride"
+        const val BINDING = "__overrideSend"
+        /** Only these sites are ever touched. Every other tab (banks, brokers, everything else) is never attached to. */
+        val SOCIAL = Regex("^https?://([a-z0-9-]+\\.)*(youtube\\.com|instagram\\.com|facebook\\.com|x\\.com|twitter\\.com|open\\.spotify\\.com)(/|$)")
+    }
+
+    override fun start(p: String, callback: IInjectorCallback) {
+        payload = p; cb = callback
+        if (running) { sessions.values.forEach { it.close() }; sessions.clear(); return }
+        running = true
+        thread(name = "override-scan", isDaemon = true) {
+            while (running) {
+                try { scan(); lastError = "" } catch (e: Exception) { lastError = e.toString() }
+                lastScan = System.currentTimeMillis()
+                Thread.sleep(700)
+            }
+        }
+    }
+
+    override fun stop() { running = false; sessions.values.forEach { it.close() }; sessions.clear() }
+
+    override fun status(): String = JSONObject().put("running", running).put("tabs", sessions.size)
+        .put("sockets", JSONArray(sockets())).put("error", lastError).put("lastScan", lastScan).toString()
+
+    override fun destroy() { stop(); System.exit(0) }
+
+    /** Chrome's DevTools sockets, e.g. "chrome_devtools_remote" (Chrome) or "chrome_devtools_remote_1234". */
+    private fun sockets(): List<String> = try {
+        File("/proc/net/unix").readLines().mapNotNull { l -> l.trim().split(Regex("\\s+")).lastOrNull()?.takeIf { it.startsWith("@") && it.contains("devtools_remote") && !it.contains("webview") } }
+            .map { it.removePrefix("@") }.distinct()
+    } catch (_: Exception) { listOf("chrome_devtools_remote") }
+
+    private fun scan() {
+        if (payload.isEmpty()) return
+        val alive = HashSet<String>()
+        for (sock in sockets()) {
+            val list = JSONArray(httpGet(sock, "/json/list"))
+            for (i in 0 until list.length()) {
+                val t = list.getJSONObject(i)
+                if (t.optString("type") != "page") continue
+                if (!SOCIAL.containsMatchIn(t.optString("url"))) continue   // not a social site: leave the tab completely alone
+                val key = "$sock/${t.getString("id")}"
+                alive.add(key)
+                if (!sessions.containsKey(key)) {
+                    val s = Session(sock, t.getString("id"))
+                    sessions[key] = s
+                    thread(name = "override-tab", isDaemon = true) { try { s.run() } catch (_: Exception) { } finally { sessions.remove(key) } }
+                }
+            }
+        }
+        sessions.keys.filter { it !in alive }.forEach { sessions.remove(it)?.close() }
+    }
+
+    // ---------- tiny HTTP + WebSocket client over a local socket ----------
+    private fun connect(sock: String) = LocalSocket().apply { connect(LocalSocketAddress(sock, LocalSocketAddress.Namespace.ABSTRACT)); soTimeout = 0 }
+
+    private fun httpGet(sock: String, path: String): String {
+        val s = connect(sock)
+        s.soTimeout = 3000
+        try {
+            s.outputStream.write("GET $path HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".toByteArray())
+            val raw = s.inputStream.readBytes().toString(Charsets.UTF_8)
+            val body = raw.substringAfter("\r\n\r\n")
+            return if (raw.lowercase().contains("transfer-encoding: chunked")) dechunk(body) else body
+        } finally { try { s.close() } catch (_: Exception) { } }
+    }
+
+    private fun dechunk(b: String): String {
+        val out = StringBuilder(); var rest = b
+        while (true) {
+            val n = rest.substringBefore("\r\n").trim().toIntOrNull(16) ?: break
+            if (n == 0) break
+            rest = rest.substringAfter("\r\n")
+            out.append(rest.substring(0, minOf(n, rest.length))); rest = rest.substring(minOf(n, rest.length)).removePrefix("\r\n")
+        }
+        return out.toString()
+    }
+
+    private inner class Session(val sock: String, val targetId: String) {
+        private lateinit var s: LocalSocket
+        private lateinit var input: InputStream
+        private lateinit var output: OutputStream
+        private val ids = AtomicInteger(1)
+        private val pending = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
+        @Volatile private var open = true
+
+        fun close() { open = false; try { s.close() } catch (_: Exception) { } }
+
+        fun run() {
+            s = connect(sock); input = s.inputStream; output = s.outputStream
+            val key = Base64.encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) }, Base64.NO_WRAP)
+            output.write(("GET /devtools/page/$targetId HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray())
+            val head = readHeaders()
+            if (!head.startsWith("HTTP/1.1 101")) throw IllegalStateException("handshake: ${head.take(60)}")
+
+            send("Runtime.enable")
+            send("Page.enable")
+            send("Runtime.addBinding", JSONObject().put("name", BINDING).put("executionContextName", WORLD))
+            send("Page.addScriptToEvaluateOnNewDocument", JSONObject().put("source", payload).put("worldName", WORLD))
+            // the page that's already open: create our world in its main frame and run the payload there
+            send("Page.getFrameTree") { r ->
+                val frameId = r.optJSONObject("result")?.optJSONObject("frameTree")?.optJSONObject("frame")?.optString("id") ?: return@send
+                send("Page.createIsolatedWorld", JSONObject().put("frameId", frameId).put("worldName", WORLD)) { w ->
+                    val ctx = w.optJSONObject("result")?.optInt("executionContextId") ?: return@send
+                    send("Runtime.evaluate", JSONObject().put("expression", payload).put("contextId", ctx))
+                }
+            }
+            while (open) {
+                val msg = readFrame() ?: break
+                val j = try { JSONObject(msg) } catch (_: Exception) { continue }
+                if (j.has("id")) { pending.remove(j.getInt("id"))?.invoke(j); continue }
+                // tab left the social site (e.g. to your bank): detach at once
+                if (j.optString("method") == "Page.frameNavigated") {
+                    val f = j.optJSONObject("params")?.optJSONObject("frame")
+                    if (f != null && !f.has("parentId") && !SOCIAL.containsMatchIn(f.optString("url"))) { close(); break }
+                }
+                if (j.optString("method") == "Runtime.bindingCalled") {
+                    val p = j.getJSONObject("params")
+                    if (p.optString("name") != BINDING) continue
+                    val ctx = p.getInt("executionContextId")
+                    val req = JSONObject(p.getString("payload"))
+                    thread(isDaemon = true) {
+                        val resp = try { cb?.onMessage(req.getJSONObject("msg").toString()) ?: "null" } catch (_: Exception) { "null" }
+                        send("Runtime.evaluate", JSONObject().put("contextId", ctx)
+                            .put("expression", "window.__overrideReply && window.__overrideReply(${req.getInt("id")}, $resp)"))
+                    }
+                }
+            }
+        }
+
+        @Synchronized private fun writeFrame(text: String) {
+            val data = text.toByteArray(Charsets.UTF_8)
+            val mask = ByteArray(4).also { SecureRandom().nextBytes(it) }
+            val buf = ByteArrayOutputStream()
+            buf.write(0x81)
+            when {
+                data.size < 126 -> buf.write(0x80 or data.size)
+                data.size < 65536 -> { buf.write(0x80 or 126); buf.write(data.size shr 8); buf.write(data.size and 0xff) }
+                else -> { buf.write(0x80 or 127); for (i in 7 downTo 0) buf.write(((data.size.toLong() shr (8 * i)) and 0xff).toInt()) }
+            }
+            buf.write(mask)
+            for (i in data.indices) buf.write(data[i].toInt() xor mask[i % 4].toInt())
+            output.write(buf.toByteArray()); output.flush()
+        }
+
+        private fun send(method: String, params: JSONObject = JSONObject(), onReply: ((JSONObject) -> Unit)? = null) {
+            val id = ids.getAndIncrement()
+            if (onReply != null) pending[id] = onReply
+            try { writeFrame(JSONObject().put("id", id).put("method", method).put("params", params).toString()) } catch (_: Exception) { close() }
+        }
+
+        private fun readHeaders(): String {
+            val sb = StringBuilder()
+            while (!sb.endsWith("\r\n\r\n")) { val c = input.read(); if (c < 0) break; sb.append(c.toChar()) }
+            return sb.toString()
+        }
+
+        private fun readFully(n: Int): ByteArray {
+            val b = ByteArray(n); var off = 0
+            while (off < n) { val r = input.read(b, off, n - off); if (r < 0) throw java.io.EOFException(); off += r }
+            return b
+        }
+
+        /** Returns the next text message (handles continuation frames, answers pings). */
+        private fun readFrame(): String? {
+            val msg = ByteArrayOutputStream()
+            while (true) {
+                val b0 = input.read(); if (b0 < 0) return null
+                val b1 = input.read(); if (b1 < 0) return null
+                var len = (b1 and 0x7f).toLong()
+                if (len == 126L) { val e = readFully(2); len = ((e[0].toInt() and 0xff) shl 8 or (e[1].toInt() and 0xff)).toLong() }
+                else if (len == 127L) { val e = readFully(8); len = 0; for (x in e) len = (len shl 8) or (x.toLong() and 0xff) }
+                val masked = (b1 and 0x80) != 0
+                val mask = if (masked) readFully(4) else null
+                val data = readFully(len.toInt())
+                if (mask != null) for (i in data.indices) data[i] = (data[i].toInt() xor mask[i % 4].toInt()).toByte()
+                when (b0 and 0x0f) {
+                    0x8 -> return null                                   // close
+                    0x9 -> { synchronized(this) { output.write(byteArrayOf(0x8A.toByte(), 0x80.toByte(), 0, 0, 0, 0)); output.flush() }; continue } // ping -> pong
+                    0xA -> continue                                      // pong
+                    else -> msg.write(data)
+                }
+                if ((b0 and 0x80) != 0) return msg.toString("UTF-8")
+            }
+        }
+    }
+}

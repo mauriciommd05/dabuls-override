@@ -1,0 +1,47 @@
+name: Build DABUL's Override
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.10.2" }
+
+      - name: Signing key (keeps updates installable over the old version)
+        env: { KS: "${{ secrets.CUSTOS_KEYSTORE_B64 }}" }
+        run: |
+          if [ -n "$KS" ]; then echo "$KS" | base64 -d > $RUNNER_TEMP/custos.jks; echo "CUSTOS_KEYSTORE=$RUNNER_TEMP/custos.jks" >> $GITHUB_ENV; fi
+
+      - name: Build phone app
+        env: { CUSTOS_KS_PASS: "${{ secrets.CUSTOS_KS_PASS }}" }
+        run: gradle -p android assembleRelease --stacktrace
+
+      - name: Package browser extension
+        run: |
+          cd extension && zip -r ../DABULs-Override-extension.zip . -x "*.DS_Store" && cd ..
+          cp android/app/build/outputs/apk/release/app-release.apk DABULs-Override.apk
+
+      - uses: actions/upload-artifact@v4
+        with: { name: dabuls-custos, path: "DABULs-Override.apk\nDABULs-Override-extension.zip" }
+
+      - name: Publish as the "latest" download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: DABUL's Override (latest build)
+          prerelease: false
+          make_latest: true
+          files: |
+            DABULs-Override.apk
+            DABULs-Override-extension.zip

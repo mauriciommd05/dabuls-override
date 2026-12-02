@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DABUL's Override</title><link rel="stylesheet" href="ui.css">
+<style>
+  .shell{max-width:1080px;margin:0 auto;padding:24px 22px 70px;display:grid;grid-template-columns:230px 1fr;gap:24px}
+  header{grid-column:1/-1;display:flex;align-items:center;gap:14px;border-bottom:1px dashed var(--line2);padding-bottom:16px}
+  header h1{font-size:20px;letter-spacing:.14em}
+  header .st{margin-left:auto;text-align:right;font-size:12px;color:var(--muted)}
+  nav{display:flex;flex-direction:column;gap:4px;position:sticky;top:20px;align-self:start}
+  nav button{all:unset;cursor:pointer;padding:9px 12px;border-left:2px solid transparent;color:var(--muted);font:700 12px var(--mono);letter-spacing:.14em;text-transform:uppercase}
+  nav button:before{content:"  ";white-space:pre}
+  nav button.on{color:var(--amber);border-left-color:var(--amber);background:rgba(227,182,91,.07)}
+  nav button.on:before{content:"> "}
+  section{display:none} section.on{display:block}
+  .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))}
+  .stat .big{font:700 30px/1.15 var(--mono);color:var(--ink2);margin:6px 0 2px}
+  .bar{height:8px;background:#23303A;border:1px solid var(--line);margin-top:10px}
+  .bar i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--teal) 0 6px,transparent 6px 8px)}
+  .bar.over i{background:repeating-linear-gradient(90deg,var(--red) 0 6px,transparent 6px 8px)}
+  .week{display:flex;align-items:flex-end;gap:12px;height:150px;margin-top:14px;border-bottom:1px solid var(--line2)}
+  .week div{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;color:var(--muted)}
+  .week b{display:block;width:100%;max-width:34px;background:repeating-linear-gradient(0deg,var(--teal) 0 4px,rgba(124,199,188,.35) 4px 6px);min-height:2px}
+  .row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 0;border-top:1px dashed var(--line)}
+  .row:first-of-type{border-top:0}
+  .row .l b{display:block;color:var(--ink2);font-weight:600} .row .l small{color:var(--muted)}
+  h2{font-size:17px;margin:0 0 4px} .sub{color:var(--muted);margin:0 0 16px}
+  h3{font-size:13px;letter-spacing:.16em;margin-bottom:6px}
+  .stack{display:grid;gap:14px}
+  .savebar{position:sticky;bottom:16px;margin-top:18px;display:flex;justify-content:flex-end;gap:10px;align-items:center}
+  .savebar span{background:var(--panel);padding:6px 10px;border:1px solid var(--line)}
+  .modal{position:fixed;inset:0;background:rgba(20,27,31,.7);display:none;align-items:center;justify-content:center;padding:20px;z-index:10}
+  .modal.on{display:flex} .modal .card{max-width:440px;width:100%}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+  .chip{background:#24303A;border:1px solid var(--line2);padding:3px 8px;font-size:12px}
+  .lock{font-size:11px;color:var(--amber);letter-spacing:.12em}
+  .setup{max-width:620px;margin:6vh auto;padding:0 20px}
+  .pw{display:grid;gap:8px;padding:14px 0;border-top:1px dashed var(--line)}
+  .pw:first-of-type{border-top:0}
+  .pw .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .pausebox{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+  @media (max-width:760px){.shell{grid-template-columns:1fr} nav{flex-direction:row;flex-wrap:wrap;position:static} .pw .two{grid-template-columns:1fr}}
+</style></head>
+<body>
+<div class="banner">CLASSIFIED // AUTHORIZED ACCESS ONLY</div>
+
+<div class="setup" id="setupView" hidden>
+  <div class="card">
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px"><img class="logo" src="icons/128.png" alt=""><div><div class="eyebrow">Initial clearance</div><h2>Set the passwords</h2></div></div>
+    <p class="muted">Four separate passwords. Each one unlocks only its own area.</p>
+    <div class="pw">
+      <b>1 · ADULT FILTER <span class="lock">· GUARDIAN ONLY</span></b>
+      <small class="muted">Typed once by your brother and never shared. Needed to allow a wrongly blocked site, change the image filter, or (on the phone) switch the app off or uninstall it. Porn blocking itself has no off switch.</small>
+      <div class="two"><input type="password" id="pa1" placeholder="Password" autocomplete="new-password"><input type="password" id="pa2" placeholder="Repeat" autocomplete="new-password"></div>
+    </div>
+    <div class="pw">
+      <b>2 · REELS &amp; SOCIAL <span class="lock">· INSTAGRAM · FACEBOOK · X</span></b>
+      <small class="muted">Pauses the reels/feed rules and limits for a while, or loosens them. Can be set later.</small>
+      <div class="two"><input type="password" id="ps1" placeholder="Password (optional now)" autocomplete="new-password"><input type="password" id="ps2" placeholder="Repeat" autocomplete="new-password"></div>
+    </div>
+    <div class="pw">
+      <b>3 · VIDEOS <span class="lock">· YOUTUBE</span></b>
+      <small class="muted">Pauses or loosens the YouTube rules and its daily limit. Can be set later.</small>
+      <div class="two"><input type="password" id="py1" placeholder="Password (optional now)" autocomplete="new-password"><input type="password" id="py2" placeholder="Repeat" autocomplete="new-password"></div>
+    </div>
+    <div class="pw">
+      <b>4 · MUSIC <span class="lock">· YOUTUBE MUSIC · SPOTIFY</span></b>
+      <small class="muted">Pauses or loosens the music windows. Can be set later.</small>
+      <div class="two"><input type="password" id="pm1" placeholder="Password (optional now)" autocomplete="new-password"><input type="password" id="pm2" placeholder="Repeat" autocomplete="new-password"></div>
+    </div>
+    <div style="display:flex;gap:12px;align-items:center;margin-top:12px"><button class="btn solid" id="setupSave">Arm the system</button><small class="warn" id="setupMsg"></small></div>
+  </div>
+</div>
+
+<div class="shell" id="mainView">
+  <header><img class="logo" src="icons/128.png" alt=""><h1>DABUL's Override</h1><div class="st" id="hdr"></div></header>
+  <nav>
+    <button data-tab="dash" class="on">Status</button>
+    <button data-tab="prot">Protections</button>
+    <button data-tab="lim">Limits</button>
+    <button data-tab="pass">Passwords</button>
+    <button data-tab="phone" id="phoneTab" hidden>Phone setup</button>
+  </nav>
+  <main>
+    <section id="dash" class="on">
+      <div class="grid" id="stats"></div>
+      <div class="card" style="margin-top:14px"><div class="eyebrow">Last 7 days</div><h3>Minutes on social sites</h3><div class="week" id="week"></div></div>
+      <div class="grid" style="margin-top:14px" id="wins"></div>
+    </section>
+
+    <section id="prot">
+      <h2>Protections</h2><p class="sub">Switching something on is free. Switching it off needs that area's password.</p>
+      <div class="stack" id="protForm"></div>
+    </section>
+
+    <section id="lim">
+      <h2>Limits</h2><p class="sub">Lowering a limit is free. Raising one needs that area's password.</p>
+      <div class="stack" id="limForm"></div>
+    </section>
+
+    <section id="pass">
+      <h2>Passwords &amp; pause</h2><p class="sub">Pause an area for a while with its password. It re-locks by itself.</p>
+      <div class="stack">
+        <div class="card" id="pauseSocial"></div>
+        <div class="card" id="pauseYoutube"></div>
+        <div class="card" id="pauseMusic"></div>
+        <div class="card">
+          <h3>Allowed sites <span class="lock">· adult password</span></h3>
+          <p class="muted">Only for genuine mistakes, e.g. a medical or art site caught by the porn list.</p>
+          <div class="chips" id="allowChips"></div>
+          <div style="display:flex;gap:8px"><input type="text" id="allowIn" placeholder="example.com" style="flex:1"><button class="btn small" id="allowAdd">Add</button></div>
+        </div>
+        <div class="card">
+          <h3>Set or change a password</h3>
+          <div class="stack" style="margin-top:10px">
+            <select id="cGroup"><option value="social">Reels &amp; social</option><option value="youtube">Videos (YouTube)</option><option value="music">Music</option><option value="adult">Adult filter (guardian)</option></select>
+            <input type="password" id="cOld" placeholder="Current password (leave empty if none yet)">
+            <input type="password" id="cNew" placeholder="New password">
+            <button class="btn small" id="cSave" style="justify-self:start">Save password</button>
+            <small class="muted" id="cMsg"></small>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="phone">
+      <h2>Phone setup</h2><p class="sub">Each step closes a way around the filters. Do them in order, with your guardian beside you.</p>
+      <div class="card" id="phoneList"></div>
+      <div class="card" style="margin-top:14px" id="fullBox"></div>
+      <div class="card" style="margin-top:14px"><h3>Detective mode</h3>
+        <p class="muted">If Instagram, X or a website changes and something stops being blocked: switch this on, use it for a minute, copy the report and paste it to Claude. It records screen IDs and page addresses only, never what you read or type.</p>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px"><label class="sw"><input type="checkbox" id="detOn"><span></span></label>
+          <button class="btn small ghost" data-fix="copyReport">Copy report</button></div></div>
+    </section>
+
+    <div class="savebar" id="savebar" hidden><span class="muted">Unsaved changes</span><button class="btn solid" id="save">Save</button></div>
+  </main>
+</div>
+
+<div class="modal" id="pwModal"><div class="card">
+  <div class="eyebrow">Authorisation required</div>
+  <h3 style="margin:6px 0 8px">These changes loosen your protection</h3>
+  <div class="chips" id="pwList"></div>
+  <div class="stack" id="pwInputs" style="margin:8px 0 12px"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" id="pwCancel">Cancel</button><button class="btn solid" id="pwOk">Confirm</button></div>
+  <small id="pwMsg" class="warn"></small>
+</div></div>
+
+<script src="options.js"></script>
+</body></html>

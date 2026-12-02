@@ -1,0 +1,11 @@
+<resources>
+    <style name="Custos" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/stone</item>
+        <item name="android:statusBarColor">@color/stone</item>
+        <item name="android:navigationBarColor">@color/stone</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/green</item>
+    </style>
+    <color name="stone">#27323A</color>
+    <color name="green">#2F5D50</color>
+</resources>
