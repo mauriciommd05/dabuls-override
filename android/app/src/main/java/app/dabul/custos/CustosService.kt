@@ -253,13 +253,13 @@ class CustosService : AccessibilityService() {
                         }
                     }
                     val top = if (vt != Int.MAX_VALUE) maxOf(vt, listBottom) else listBottom
-                    showCover(top, imeTop() ?: screenH, "")
+                    showCover(top, imeTop() ?: screenH, "", true)
                     return true
                 }
                 val feed = path.isEmpty() || path == "/" || path.startsWith("/?") ||
                     (rules.optBoolean("blankFeeds", true) && Regex("^/(feed/(trending|explore|subscriptions)|gaming|podcasts)").containsMatchIn(path))
                 if (feed && rules.optBoolean("blankHome", true)) {
-                    showCover(webTop + dp(52), screenH, "Search for what you came for.\nTap the search icon above.")
+                    showCover(webTop + dp(52), screenH, "", true)
                     return true
                 }
                 if (path.startsWith("/watch") && rules.optBoolean("hideRecs", true) &&
@@ -284,7 +284,7 @@ class CustosService : AccessibilityService() {
                         }
                     }
                     if (exact != Int.MAX_VALUE) top = maxOf(exact, playerBottom + dp(4))
-                    if (top < screenH - dp(24)) { showCover(top, screenH, "No recommendations."); return true }
+                    if (top < screenH - dp(24)) { showCover(top, screenH, "", true); return true }
                 }
             }
             "instagram" -> {
@@ -1008,23 +1008,31 @@ class CustosService : AccessibilityService() {
     private fun toast(t: String) = h.post { Toast.makeText(this, t, Toast.LENGTH_SHORT).show() }
 
     private var coverText: TextView? = null
-    private fun showCover(top: Int, bottom: Int, text: String) {
+    /** YouTube's own page colour (follows the phone's dark/light theme), so a cover looks like empty page, not a box. */
+    private fun pageColor(): Int =
+        if ((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
+            Color.parseColor("#0F0F0F") else Color.WHITE
+    private var coverBlend = false
+
+    private fun showCover(top: Int, bottom: Int, text: String, blend: Boolean = false) {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, (bottom - top).coerceAtLeast(dp(120)),
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP; y = top }
         coverPkg = curPkg
-        cover?.let { existing -> coverText?.text = text; try { wm.updateViewLayout(existing, lp) } catch (_: Exception) { }; return }
+        if (cover != null && blend != coverBlend) hideCover()
+        cover?.let { existing -> coverText?.text = if (blend) "" else text; try { wm.updateViewLayout(existing, lp) } catch (_: Exception) { }; return }
         val tv = TextView(this).apply {
             this.text = text; setTextColor(Color.parseColor("#BFE6C6")); setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
             typeface = Typeface.MONOSPACE; gravity = Gravity.CENTER; letterSpacing = 0.05f
         }
+        if (blend) tv.text = ""
         val v = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#27323A")); isClickable = true
+            setBackgroundColor(if (blend) pageColor() else Color.parseColor("#27323A")); isClickable = true
             addView(tv, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply { topMargin = dp(48) })
         }
-        try { wm.addView(v, lp); cover = v; coverText = tv; coverPkg = curPkg } catch (_: Exception) { }
+        try { wm.addView(v, lp); cover = v; coverText = tv; coverPkg = curPkg; coverBlend = blend } catch (_: Exception) { }
     }
 
     private fun hideCover() {

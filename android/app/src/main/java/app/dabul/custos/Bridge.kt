@@ -27,6 +27,7 @@ class Bridge(private val act: Activity) {
           window.chrome.runtime = {
             sendMessage: function(msg, cb){ var r = call(msg); if (typeof cb === 'function') { setTimeout(function(){ cb(r); }, 0); } return Promise.resolve(r); },
             getURL: function(p){ return 'https://custos.local/' + p; },
+            getManifest: function(){ return { version: 'android', content_scripts: [{ matches: ['*://m.youtube.com/*', '*://www.youtube.com/*'] }] }; },
             openOptionsPage: function(){ location.href = 'https://custos.local/options.html'; }
           };
           window.__custosAndroid = true;

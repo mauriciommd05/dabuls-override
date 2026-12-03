@@ -5,7 +5,8 @@ const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag)
 const NAMES = { adult: "Adult filter", social: "Reels & social", youtube: "Videos", music: "Music" };
 
 let S = null, saved = null, D = null;
-// the Firefox build (used on the phone) also covers YouTube; the Chrome/Edge build doesn't
+// the Firefox build and the phone app also cover YouTube; the Chrome/Edge build doesn't. The phone app covers ONLY porn + YouTube.
+const PHONE = !!window.__custosAndroid;
 const HAS_YT = (api.runtime.getManifest().content_scripts || []).some((c) => c.matches.some((m) => m.includes("youtube.com")));
 
 const PROT = [
@@ -28,7 +29,7 @@ function renderForms() {
   const pf = $("protForm"); pf.innerHTML = "";
   pf.append(el("div", { className: "card" }, el("h3", { textContent: "Porn" }),
     el("p", { className: "muted", textContent: "Always on, no switch. Blocks ~47,500 porn sites (tubes, cams, creator platforms, AI porn generators). On Reddit, X, Tumblr, Imgur and Bluesky, and on any page that labels itself adult, an on-device image model hides pornographic pictures and videos one by one; the rest of the page stays open. Medical, art and text content is not touched. SafeSearch stays on in Google, Bing and DuckDuckGo." })));
-  for (const [name, key, grp, items] of PROT) {
+  for (const [name, key, grp, items] of PROT.filter((p) => !PHONE || p[1] === "youtube")) {
     const c = el("div", { className: "card" }, el("h3", {}, name, lockTag(grp)));
     for (const [k, t, sm] of items) c.append(rowOf(t, sm, sw(S[key], k)));
     pf.append(c);
@@ -39,7 +40,7 @@ function renderForms() {
 }
 
 function renderPause() {
-  for (const [g, box, what] of [["social", "pauseSocial", "Instagram and X rules"], ...(HAS_YT ? [["youtube", "pauseYoutube", "YouTube rules"]] : [])]) {
+  for (const [g, box, what] of [...(PHONE ? [] : [["social", "pauseSocial", "Instagram and X rules"]]), ...(HAS_YT ? [["youtube", "pauseYoutube", "YouTube rules"]] : [])]) {
     const b = $(box); b.innerHTML = "";
     const p = D.settings.paused, on = p[g], until = p[g + "Until"];
     b.append(el("h3", { textContent: `Take a break: ${NAMES[g]}` }), el("p", { className: "muted", textContent: `Optional. Switches off the ${what} for the time you pick, then they come back by themselves.` }));
@@ -83,10 +84,10 @@ function renderDash(d) {
   const p = s.paused;
   $("hdr").innerHTML = "";
   $("hdr").append(el("div", { className: "cursor", textContent: `${D && D.pw && D.pw.adult ? "SYSTEM ARMED" : "NOT ARMED YET · SET THE PASSWORDS"} · ${new Date().toLocaleDateString()}` }),
-    el("div", { textContent: `PORN FILTER ON · INSTAGRAM & X ${p.social ? "PAUSED" : "LOCKED"}`, className: p.social ? "warn" : "ok" }));
+    el("div", { textContent: PHONE ? `PORN FILTER ON · YOUTUBE ${p.youtube ? "PAUSED" : "LOCKED"}` : `PORN FILTER ON · INSTAGRAM & X ${p.social ? "PAUSED" : "LOCKED"}`, className: (PHONE ? p.youtube : p.social) ? "warn" : "ok" }));
   const st = $("stats"); st.innerHTML = "";
   const card = (eb, big, sub, frac) => { const c = el("div", { className: "card stat" }, el("div", { className: "eyebrow", textContent: eb }), el("div", { className: "big", textContent: big }), el("div", { className: "muted", textContent: sub })); if (frac != null) { const b = el("div", { className: "bar" + (frac >= 1 ? " over" : "") }); b.append(el("i", { style: `width:${Math.min(100, frac * 100)}%` })); c.append(b); } return c; };
-  for (const [k, n] of [["x", "X"], ["instagram", "Instagram"]]) st.append(card(n, `${mins(today.secs[k])} min`, "today"));
+  for (const [k, n] of (PHONE ? [["youtube", "YouTube"]] : [["x", "X"], ["instagram", "Instagram"]])) st.append(card(n, `${mins(today.secs[k] || 0)} min`, "today"));
   const w = $("week"); w.innerHTML = "";
   const days = [...Array(7)].map((_, i) => { const dt = new Date(); dt.setDate(dt.getDate() - (6 - i)); return dt; });
   const vals = days.map((dt) => { const x = u[key(dt)]?.secs || {}; return mins((x.x || 0) + (x.instagram || 0)); });
@@ -107,7 +108,6 @@ const STEPS = [
   ["accessibility", "Accessibility service on", "Settings → Accessibility → DABUL's Override → on. Greyed out? Tap “Allow restricted” first (App info → ⋮ menu → Allow restricted settings).", "accessibility", "restricted"],
   ["admin", "Uninstall protection on", "Stops the app being uninstalled without the adult-filter password.", "admin"],
   ["dns", "Filtered DNS on", "Blocks porn sites in every app. Tap Fix (the address is copied): Private DNS → Private DNS provider hostname → paste → Save.", "dns"],
-  ["music", "Music windows on", "Lets the app pause YouTube Music and Spotify when a window is used up: Notification access → DABUL's Override → on.", "music"],
   ["battery", "Battery: unrestricted", "Keeps Override running in every battery mode. Tap Fix → Allow. For Extreme Battery Saver: Settings → Battery → Battery Saver → Extreme Battery Saver → Essential apps → add DABUL's Override (and Shizuku).", "battery"]
 ];
 function renderPhone(st) {
@@ -125,7 +125,7 @@ function renderPhone(st) {
   if (st.dns) L.append(el("p", { className: "muted", textContent: st.dnsAuto ? "DNS self-repair is on: if it's ever changed, the app puts it back." : "Tip: DNS self-repair can be switched on once over USB (see the setup guide)." }));
   $("detOn").checked = !!st.detective;
   send({ type: "detectiveReport" }).then((r) => { if (r && $("detText")) $("detText").value = r.text || ""; });
-  renderFull(st);
+  $("fullBox").hidden = true;
 }
 const FULL = [
   ["fullPaired", "Pair with Wireless debugging (one time)", "On Wi-Fi: Developer options → turn on USB debugging and Wireless debugging. Tap Pair → in Settings tap the words “Wireless debugging” → “Pair device with pairing code” → pull down the notification from Override → Enter code → type the 6 digits.", "fullPair", "Pair"],
@@ -154,6 +154,11 @@ async function refresh() { D = await send({ type: "dashboard" }); renderDash(D);
 window.__refreshPhone = refresh;
 
 async function boot() {
+  if (PHONE) {
+    $("ps1").closest(".pw").hidden = true; $("pauseSocial").hidden = true;
+    const yb = $("ytPwBox").querySelector("b"); if (yb) yb.firstChild.textContent = "2 · VIDEOS ";
+    const so = $("cGroup").querySelector('option[value="social"]'); if (so) so.remove();
+  }
   if (HAS_YT) {
     $("ytPwBox").hidden = false;
     $("pauseSocial").after(el("div", { className: "card", id: "pauseYoutube" }));
@@ -179,7 +184,7 @@ $("allowAdd").onclick = () => {
   if (v && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(v) && !S.allowlist.includes(v)) { S.allowlist.push(v); $("allowIn").value = ""; dirty(); renderForms(); }
 };
 $("setupSave").onclick = async () => {
-  const pairs = [["adult", "pa"], ["social", "ps"], ...(HAS_YT ? [["youtube", "py"]] : [])];
+  const pairs = [["adult", "pa"], ...(PHONE ? [] : [["social", "ps"]]), ...(HAS_YT ? [["youtube", "py"]] : [])];
   for (const [g, p] of pairs) {
     const a = $(p + "1").value, b = $(p + "2").value;
     if (g === "adult" && a.length < 8) return ($("setupMsg").textContent = "Adult-filter password: at least 8 characters.");
@@ -193,7 +198,7 @@ $("setupSave").onclick = async () => {
 };
 $("phoneFirst").onclick = async () => {
   $("setupView").hidden = true; $("mainView").hidden = false;
-  await refresh(); document.querySelector("[data-tab=prot]").click();
+  await refresh(); document.querySelector(PHONE ? "[data-tab=phone]" : "[data-tab=prot]").click();
 };
 $("cSave").onclick = async () => {
   if ($("cNew").value.length < 6) return ($("cMsg").textContent = "Use at least 6 characters.");

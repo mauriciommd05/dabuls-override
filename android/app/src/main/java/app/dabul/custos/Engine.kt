@@ -17,15 +17,15 @@ object Engine {
     val DEFAULTS = """
     {
       "youtube": {"blankHome": true, "hideRecs": true, "hideShorts": true, "blankFeeds": true, "noAutoplay": true},
-      "instagram": {"blankExplore": true, "blockReelsTab": true, "singleReel": true, "hideSuggested": true},
-      "facebook": {"blockReelsTab": true, "blockWatch": true, "singleReel": true, "hideReelShelves": true},
-      "x": {"singleVideo": true, "forceFollowing": true, "blankExplore": true, "hideTrends": true, "hideSensitive": true},
-      "music": {"enabled": true, "minutes": 15, "windowHours": 5, "startHour": 7, "endHour": 22},
+      "instagram": {"blankExplore": false, "blockReelsTab": false, "singleReel": false, "hideSuggested": false},
+      "facebook": {"blockReelsTab": false, "blockWatch": false, "singleReel": false, "hideReelShelves": false},
+      "x": {"singleVideo": false, "forceFollowing": false, "blankExplore": false, "hideTrends": false, "hideSensitive": false},
+      "music": {"enabled": false, "minutes": 15, "windowHours": 5, "startHour": 7, "endHour": 22},
       "daily": {"x": 0, "instagram": 0, "facebook": 0, "youtube": 0},
       "quiet": {"enabled": false, "start": "23:30", "end": "07:00"},
       "intention": {"enabled": false, "seconds": 8, "everyMinutes": 30},
       "allowlist": [],
-      "phone": {"blockedApps": ["com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.kwai.video", "com.facebook.katana", "com.google.android.youtube"],
+      "phone": {"blockedApps": [],
                 "guardSettings": true}
     }""".trimIndent()
 
