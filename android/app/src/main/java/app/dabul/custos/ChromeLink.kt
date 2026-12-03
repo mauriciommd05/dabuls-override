@@ -242,14 +242,16 @@ class ChromeLink(private val ctx: Context) {
             if (onReply != null) pending[id] = onReply
             try { writeFrame(JSONObject().put("id", id).put("method", method).put("params", params).toString()) }
             catch (e: Exception) { android.util.Log.w("DABUL", "tab $targetId: send $method failed: $e"); close() }
-            android.util.Log.d("DABUL", "tab $targetId: sent #$id $method")
         }
 
         private fun readHeaders(): String {
             val sb = StringBuilder()
-            while (!sb.endsWith("\r\n\r\n")) { val c = input.read(); if (c < 0) break; sb.append(c.toChar()) }
+            while (!sb.endsWith("\r\n\r\n")) { val c = readByte(); if (c < 0) break; sb.append(c.toChar()) }
             return sb.toString()
         }
+
+        private val one = ByteArray(1)
+        private fun readByte(): Int { val r = input.read(one, 0, 1); return if (r < 1) -1 else one[0].toInt() and 0xff }
 
         private fun readFully(n: Int): ByteArray {
             val b = ByteArray(n); var off = 0
@@ -261,8 +263,9 @@ class ChromeLink(private val ctx: Context) {
         private fun readFrame(): String? {
             val msg = ByteArrayOutputStream()
             while (true) {
-                val b0 = input.read(); if (b0 < 0) return null
-                val b1 = input.read(); if (b1 < 0) return null
+                // libadb's single-byte read() returns a SIGNED byte (0x81 -> -127), so read through an array instead
+                val b0 = readByte(); if (b0 < 0) return null
+                val b1 = readByte(); if (b1 < 0) return null
                 var len = (b1 and 0x7f).toLong()
                 if (len == 126L) { val e = readFully(2); len = ((e[0].toInt() and 0xff) shl 8 or (e[1].toInt() and 0xff)).toLong() }
                 else if (len == 127L) { val e = readFully(8); len = 0; for (x in e) len = (len shl 8) or (x.toLong() and 0xff) }
@@ -277,7 +280,7 @@ class ChromeLink(private val ctx: Context) {
                     0xA -> continue                                      // pong
                     else -> msg.write(data)
                 }
-                if ((b0 and 0x80) != 0) { frames++; val t = msg.toString("UTF-8"); android.util.Log.d("DABUL", "tab $targetId: got ${t.take(90)}"); return t }
+                if ((b0 and 0x80) != 0) { frames++; val t = msg.toString("UTF-8"); if (frames <= 8) android.util.Log.d("DABUL", "tab $targetId: got ${t.take(90)}"); return t }
             }
         }
     }
