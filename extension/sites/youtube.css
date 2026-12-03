@@ -29,15 +29,15 @@ html[data-custos-recs="off"] .ytp-pause-overlay,
 html[data-custos-recs="off"] .videowall-endscreen,
 html[data-custos-recs="off"] ytd-merch-shelf-renderer,
 /* mobile watch page: video lists below the player */
-html[data-custos-yt="watch"][data-custos-recs="off"] ytm-video-with-context-renderer,
-html[data-custos-yt="watch"][data-custos-recs="off"] ytm-compact-video-renderer,
-html[data-custos-yt="watch"][data-custos-recs="off"] ytm-media-item,
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-video-with-context-renderer:not(ytm-engagement-panel *):not(ytm-engagement-panel-section-list-renderer *):not(ytm-comment-section-renderer *):not(ytm-comments-entry-point-header-renderer *),
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-compact-video-renderer:not(ytm-engagement-panel *):not(ytm-engagement-panel-section-list-renderer *):not(ytm-comment-section-renderer *):not(ytm-comments-entry-point-header-renderer *),
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-media-item:not(ytm-engagement-panel *):not(ytm-engagement-panel-section-list-renderer *):not(ytm-comment-section-renderer *):not(ytm-comments-entry-point-header-renderer *),
 html[data-custos-yt="watch"][data-custos-recs="off"] ytm-rich-item-renderer,
 html[data-custos-yt="watch"][data-custos-recs="off"] ytm-rich-section-renderer,
-html[data-custos-yt="watch"][data-custos-recs="off"] ytm-item-section-renderer[data-content-type="related"],
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-item-section-renderer[data-content-type="related"]:not(ytm-engagement-panel *):not(ytm-engagement-panel-section-list-renderer *):not(ytm-comment-section-renderer *):not(ytm-comments-entry-point-header-renderer *),
 html[data-custos-yt="watch"][data-custos-recs="off"] ytm-compact-autoplay-renderer,
 html[data-custos-yt="watch"][data-custos-recs="off"] ytm-related-chip-cloud-renderer,
-html[data-custos-yt="watch"][data-custos-recs="off"] ytm-continuation-item-renderer,
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-continuation-item-renderer:not(ytm-engagement-panel *):not(ytm-engagement-panel-section-list-renderer *):not(ytm-comment-section-renderer *):not(ytm-comments-entry-point-header-renderer *),
 html[data-custos-yt="watch"][data-custos-recs="off"] .related-items-container { display: none !important; }
 
 /* widen the video when the sidebar is gone */
