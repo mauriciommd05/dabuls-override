@@ -252,7 +252,7 @@ class CustosService : AccessibilityService() {
                             if (r.top >= eb - dp(10) && r.top < eb + dp(80)) listBottom = maxOf(listBottom, r.bottom)
                         }
                     }
-                    val top = if (vt != Int.MAX_VALUE) maxOf(vt, listBottom + dp(4)) else listBottom + dp(4)
+                    val top = if (vt != Int.MAX_VALUE) maxOf(vt, listBottom) else listBottom
                     showCover(top, imeTop() ?: screenH, "")
                     return true
                 }
