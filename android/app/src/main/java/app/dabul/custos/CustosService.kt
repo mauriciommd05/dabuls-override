@@ -222,6 +222,8 @@ class CustosService : AccessibilityService() {
         if (site == "youtube") {
             val yr = Engine.settings(this).optJSONObject("youtube") ?: JSONObject()
             if (path.startsWith("/feed/subscriptions") && yr.optBoolean("blankFeeds", true)) { stop("The subscriptions feed is off", "yt_subs"); return false }
+            // No tiles on YouTube, ever: the page script deletes the feed and recommendations. Just make sure it's in this tab now.
+            hideCover(); FullMode.kick(); return false
         }
         // Full mode: the extension's own scripts are running inside this page, so nothing to cover here
         if (FullMode.activeFor(site)) { hideCover(); return false }

@@ -108,6 +108,9 @@ object FullMode {
         try { l.start(payload(c)) } catch (e: Exception) { android.util.Log.w("DABUL", "link start failed: $e"); link = null }
     }
 
+    /** YouTube came on screen: check the tab now. */
+    fun kick() { try { link?.kick() } catch (_: Throwable) { } }
+
     /** Settings changed (e.g. a pause): restart injection so pages get the new state. */
     fun reload(c: Context) { try { link?.start(payload(c)) } catch (_: Exception) { } }
 
@@ -117,33 +120,27 @@ object FullMode {
         fun css(p: String) = "(function add(){var d=document.documentElement;if(!d){return setTimeout(add,0);}var s=document.createElement('style');s.textContent=" +
             JSONObject.quote(a(p)) + ";d.appendChild(s);})();"
         val icon = ""   // no embedded image: keeps the script small
+        val settings = try { Router.handle(c, JSONObject().put("type", "settings"), null).toString() } catch (_: Exception) { "{}" }
+        // everything the page script asks for is answered right here: no connection has to stay open
         val shim = """
-            if (window.__overrideCDP) return; window.__overrideCDP = true;
-            var pending = {}, n = 0;
-            window.__overrideReply = function(id, r){ var p = pending[id]; if (p) { delete pending[id]; p(r); } };
-            var send = function(msg){ return new Promise(function(res){ var id = ++n; pending[id] = res;
-              try { ${ChromeLink.BINDING}(JSON.stringify({id: id, msg: msg})); } catch (e) { delete pending[id]; res(null); }
-              setTimeout(function(){ if (pending[id]) { delete pending[id]; res(null); } }, 6000); }); };
+            var SETTINGS = $settings;
+            var answer = function(m){ return m && m.type === 'settings' ? SETTINGS : null; };
             window.chrome = { runtime: {
-              sendMessage: function(m, cb){ var p = send(m); if (typeof cb === 'function') p.then(cb); return p; },
+              sendMessage: function(m, cb){ var r = answer(m); if (typeof cb === 'function') setTimeout(function(){ cb(r); }, 0); return Promise.resolve(r); },
               getURL: function(p){ return 'about:blank'; }
             } };
         """.trimIndent()
         return """
             (function(){
-              var h = location.hostname, site =
-                h === 'music.youtube.com' || h === 'open.spotify.com' ? 'music' :
-                /(^|\.)youtube\.com$/.test(h) ? 'youtube' :
-                /(^|\.)instagram\.com$/.test(h) ? 'instagram' :
-                /(^|\.)facebook\.com$/.test(h) ? 'facebook' :
-                /(^|\.)(x|twitter)\.com$/.test(h) ? 'x' : null;
-              if (!site) return;
+              if (!/(^|\.)youtube\.com$/.test(location.hostname) || location.hostname === 'music.youtube.com') return;
+              var d = document.documentElement; if (!d) return;
+              if (Date.now() - (+d.getAttribute('${ChromeLink.MARK}') || 0) < 5000) return;   // a live copy is already running
+              var mark = function(){ d.setAttribute('${ChromeLink.MARK}', String(Date.now())); };
+              mark(); setInterval(mark, 1000); document.addEventListener('visibilitychange', mark); window.addEventListener('pageshow', mark);
+              var site = 'youtube';
               $shim
-              var beat = function(){ if (document.visibilityState === 'visible') chrome.runtime.sendMessage({type: 'fullBeat', site: site}); };
-              beat(); setInterval(beat, 2500); document.addEventListener('visibilitychange', beat);
               ${a("common.js")}
-              if (site === 'youtube') { ${css("sites/youtube.css")} ${a("sites/youtube.js")} }
-
+              ${css("sites/youtube.css")} ${a("sites/youtube.js")}
             })();
         """.trimIndent()
     }
