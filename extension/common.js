@@ -41,7 +41,7 @@
       <style>
         :host{all:initial}
         .wrap{position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;
-          background:repeating-linear-gradient(180deg,rgba(0,0,0,.07) 0 1px,transparent 1px 3px),rgba(36,47,54,.97);
+          background:repeating-linear-gradient(180deg,rgba(0,0,0,.07) 0 1px,transparent 1px 3px),#242F36;
           font:14px/1.6 ui-monospace,"Cascadia Mono",Consolas,"Roboto Mono",monospace;color:#BFE6C6}
         .card{position:relative;max-width:440px;margin:24px;padding:26px 24px;background:linear-gradient(180deg,#2E3B43,#2A363D);border:1px solid #4A5D67;border-radius:6px;
           box-shadow:0 0 0 1px rgba(124,199,188,.08),0 20px 60px rgba(0,0,0,.35)}

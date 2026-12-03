@@ -13,7 +13,7 @@
     "Vorschläge für dich", "Vorgeschlagene Beiträge", "Suggeriti per te", "Post suggeriti"];
   const CAUGHT_UP = ["You've completely caught up", "You're all caught up", "Você está em dia", "Você viu todas", "Ya estás al día", "Vous êtes à jour", "Du bist auf dem neuesten Stand", "Sei in pari"];
 
-  const reelId = (u) => (u.pathname.match(/^\/reels?\/([A-Za-z0-9_-]{5,})/) || [])[1] || null;
+  const reelId = (u) => (u.pathname.match(/(?:^|\/)reels?\/([A-Za-z0-9_-]{5,})/) || [])[1] || null;
 
   C.onUrl((href) => {
     const u = new URL(href), p = u.pathname;

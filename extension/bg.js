@@ -3,9 +3,9 @@ const api = globalThis.browser ?? chrome;
 
 const DEFAULTS = {
   youtube: { blankHome: true, hideRecs: true, hideShorts: true, blankFeeds: true, noAutoplay: true },
-  instagram: { blankExplore: true, blockReelsTab: true, singleReel: true, hideSuggested: true },
+  instagram: { blankExplore: true, blockReelsTab: true, singleReel: true, hideSuggested: false },
   facebook: { blockReelsTab: true, blockWatch: true, singleReel: true, hideReelShelves: true },
-  x: { singleVideo: true, forceFollowing: true, blankExplore: true, hideTrends: true, hideSensitive: true },
+  x: { singleVideo: true, forceFollowing: false, blankExplore: false, hideTrends: false, hideSensitive: true },
   music: { enabled: false, minutes: 15, windowHours: 5, startHour: 7, endHour: 22 },
   daily: { x: 0, instagram: 0, facebook: 0, youtube: 0 }, // minutes per day; 0 = no limit
   quiet: { enabled: false, start: "23:30", end: "07:00" },
@@ -256,13 +256,16 @@ api.runtime.onInstalled.addListener(async ({ reason }) => {
   const old = await get("guardian");
   if (old && !(await passwords()).adult) { await set({ passwords: { adult: old } }); await api.storage.local.remove("guardian"); }
   // v1.2: no limits, no quiet hours, no "why now?" pause, no music windows (only porn + Instagram/X rules)
-  if (!(await get("v12"))) {
+  if (!(await get("v12b"))) {
     const cur = (await get("settings")) || {};
     cur.daily = { x: 0, instagram: 0, facebook: 0, youtube: 0 };
     cur.quiet = { ...(cur.quiet || {}), enabled: false };
     cur.intention = { ...(cur.intention || {}), enabled: false };
     cur.music = { ...(cur.music || {}), enabled: false };
-    await set({ settings: cur, v12: true });
+    // only what was asked for: Instagram Explore/Reels/one-reel and X one-video (+ porn-related hiding)
+    cur.instagram = { ...(cur.instagram || {}), hideSuggested: false };
+    cur.x = { ...(cur.x || {}), forceFollowing: false, blankExplore: false, hideTrends: false };
+    await set({ settings: cur, v12b: true });
   }
   await syncAllowlist(); await syncExtraRules();
   if (reason === "install") api.tabs.create({ url: api.runtime.getURL("options.html#setup") });
