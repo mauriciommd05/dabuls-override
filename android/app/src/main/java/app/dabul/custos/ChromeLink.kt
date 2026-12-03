@@ -55,7 +55,7 @@ class ChromeLink(private val ctx: Context) {
         running = true
         thread(name = "override-scan", isDaemon = true) {
             while (running) {
-                try { scan(); lastError = "" } catch (e: Exception) { lastError = e.toString() }
+                try { scan(); lastError = "" } catch (e: Exception) { lastError = e.toString(); android.util.Log.w("DABUL", "scan failed: $e") }
                 lastScan = System.currentTimeMillis()
                 Thread.sleep(1500)
             }
@@ -82,7 +82,7 @@ class ChromeLink(private val ctx: Context) {
     private fun scan() {
         if (payload.isEmpty()) return
         val alive = HashSet<String>()
-        val socks = limited(4000) { sockets() }
+        val socks = listOf("chrome_devtools_remote")   // Chrome's debugging socket always has this name
         lastSockets = socks
         var pages = 0; var social = 0; val urls = ArrayList<String>(); var failed = false
         for (sock in socks) {
