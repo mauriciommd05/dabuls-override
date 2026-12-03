@@ -105,7 +105,7 @@ object FullMode {
 
     private fun startLink(c: Context) {
         val l = link ?: ChromeLink(c).also { link = it }
-        try { l.start(payload(c)) } catch (_: Exception) { }
+        try { l.start(payload(c)) } catch (e: Exception) { android.util.Log.w("DABUL", "link start failed: $e"); link = null }
     }
 
     /** Settings changed (e.g. a pause): restart injection so pages get the new state. */
@@ -116,7 +116,7 @@ object FullMode {
         fun a(p: String) = c.assets.open("web/$p").bufferedReader().use { it.readText() }
         fun css(p: String) = "(function add(){var d=document.documentElement;if(!d){return setTimeout(add,0);}var s=document.createElement('style');s.textContent=" +
             JSONObject.quote(a(p)) + ";d.appendChild(s);})();"
-        val icon = "data:image/png;base64," + Base64.encodeToString(c.assets.open("web/icons/32.png").readBytes(), Base64.NO_WRAP)
+        val icon = "data:image/png;base64," + Base64.encodeToString(c.assets.open("web/icons/128.png").readBytes(), Base64.NO_WRAP)
         val shim = """
             if (window.__overrideCDP) return; window.__overrideCDP = true;
             var pending = {}, n = 0;
