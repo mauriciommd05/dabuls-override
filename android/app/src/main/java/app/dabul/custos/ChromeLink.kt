@@ -80,6 +80,14 @@ class ChromeLink(private val ctx: Context) {
             .map { it.removePrefix("@") }.distinct().ifEmpty { listOf("chrome_devtools_remote") }
     } catch (_: Exception) { listOf("chrome_devtools_remote") }
 
+    private var listFails = 0
+    private fun resetConnection() {
+        android.util.Log.w("DABUL", "rebuilding the debugging connection")
+        sessions.values.forEach { it.close() }; sessions.clear()
+        try { limited(4000) { Adb.get(ctx).disconnect() } } catch (_: Exception) { }
+        try { limited(10000) { Adb.get(ctx).connectTls(ctx, 8_000) } } catch (e: Exception) { android.util.Log.w("DABUL", "reconnect failed: $e") }
+    }
+
     private fun scan() {
         if (payload.isEmpty()) return
         val alive = HashSet<String>()
@@ -89,9 +97,15 @@ class ChromeLink(private val ctx: Context) {
         for (sock in socks) {
             // one socket failing (e.g. another app's) must never stop Chrome from being reached
             val list = try {
-                val raw = limited(9000) { httpGet(sock, "/json/list") }
+                val raw = limited(5000) { httpGet(sock, "/json/list") }
                 JSONArray(raw.substring(raw.indexOf('[').coerceAtLeast(0)))
-            } catch (e: Exception) { android.util.Log.w("DABUL", "list $sock failed: $e"); lastError = "$sock: $e".take(120); failed = true; continue }
+            } catch (e: Exception) {
+                android.util.Log.w("DABUL", "list $sock failed: $e"); lastError = "$sock: $e".take(120); failed = true
+                // the adb library can wedge on new streams; after 2 misses in a row, rebuild the connection
+                if (++listFails >= 2) { listFails = 0; resetConnection() }
+                continue
+            }
+            listFails = 0
             android.util.Log.i("DABUL", "socket $sock: ${list.length()} targets")
             for (i in 0 until list.length()) {
                 val t = list.getJSONObject(i)
