@@ -10,8 +10,8 @@ android {
         applicationId = "app.dabul.custos"
         minSdk = 29
         targetSdk = 35
-        versionCode = 32
-        versionName = "1.15.0"
+        versionCode = 33
+        versionName = "1.15.1"
     }
     signingConfigs {
         create("custos") {

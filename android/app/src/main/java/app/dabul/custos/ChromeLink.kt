@@ -81,6 +81,13 @@ class ChromeLink(private val ctx: Context) {
     } catch (_: Exception) { listOf("chrome_devtools_remote") }
 
     private var listFails = 0
+    private fun dumpThreads() {
+        for ((t, st) in Thread.getAllStackTraces()) {
+            val top = st.take(14).joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+            if (top.contains("adb", true) || top.contains("ChromeLink") || top.contains("Ssl", true) || top.contains("Conscrypt", true))
+                android.util.Log.w("DABUL", "THREAD ${t.name} ${t.state}: $top")
+        }
+    }
     private fun resetConnection() {
         android.util.Log.w("DABUL", "rebuilding the debugging connection")
         sessions.values.forEach { it.close() }; sessions.clear()
@@ -102,7 +109,7 @@ class ChromeLink(private val ctx: Context) {
             } catch (e: Exception) {
                 android.util.Log.w("DABUL", "list $sock failed: $e"); lastError = "$sock: $e".take(120); failed = true
                 // the adb library can wedge on new streams; after 2 misses in a row, rebuild the connection
-                if (++listFails >= 2) { listFails = 0; resetConnection() }
+                if (++listFails == 2) dumpThreads()
                 continue
             }
             listFails = 0
@@ -196,7 +203,6 @@ class ChromeLink(private val ctx: Context) {
             attachedOk++
             android.util.Log.i("DABUL", "tab $targetId: connected, payload ${payload.length} chars")
 
-            send("Runtime.enable")
             send("Page.enable")
             send("Runtime.addBinding", JSONObject().put("name", BINDING).put("executionContextName", WORLD))
             send("Page.addScriptToEvaluateOnNewDocument", JSONObject().put("source", payload).put("worldName", WORLD))
