@@ -42,6 +42,7 @@ class ChromeLink(private val ctx: Context) {
 
     companion object {
         const val WORLD = "DABULOverride"
+        const val MAX_TABS = 2
         const val BINDING = "__overrideSend"
         /** Only these sites are ever touched. Every other tab (banks, brokers, everything else) is never attached to. */
         val SOCIAL = Regex("^https?://([a-z0-9-]+\\.)*(youtube\\.com)(/|$)")
@@ -100,6 +101,8 @@ class ChromeLink(private val ctx: Context) {
                 urls.add(u.substringBefore("?").take(60))
                 if (!SOCIAL.containsMatchIn(u)) continue   // not a social site: leave the tab completely alone
                 social++
+                // Chrome freezes background tabs: only the most recent YouTube tabs can answer, so attach to those only
+                if (social > MAX_TABS) continue
                 val key = "$sock/${t.getString("id")}"
                 alive.add(key)
                 if (!sessions.containsKey(key)) {
@@ -168,10 +171,13 @@ class ChromeLink(private val ctx: Context) {
 
         fun run() {
             s = connect(sock); input = s.input; output = s.output
+            var shook = false
+            thread(isDaemon = true) { Thread.sleep(6000); if (!shook) { android.util.Log.w("DABUL", "tab $targetId: no answer (frozen tab)"); close() } }
             val key = Base64.encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) }, Base64.NO_WRAP)
             output.write(("GET /devtools/page/$targetId HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                 "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray()); output.flush()
             val head = readHeaders()
+            shook = true
             if (!head.startsWith("HTTP/1.1 101")) throw IllegalStateException("handshake: ${head.take(60)}")
             attachedOk++
             android.util.Log.i("DABUL", "tab $targetId: connected, payload ${payload.length} chars")
