@@ -173,6 +173,7 @@ class ChromeLink(private val ctx: Context) {
             val head = readHeaders()
             if (!head.startsWith("HTTP/1.1 101")) throw IllegalStateException("handshake: ${head.take(60)}")
             attachedOk++
+            android.util.Log.i("DABUL", "tab $targetId: connected, payload ${payload.length} chars")
 
             send("Runtime.enable")
             send("Page.enable")
@@ -187,13 +188,14 @@ class ChromeLink(private val ctx: Context) {
                 }
             }
             while (open) {
-                val msg = readFrame() ?: break
+                val msg = readFrame() ?: run { android.util.Log.w("DABUL", "tab $targetId: Chrome closed the connection"); null } ?: break
                 val j = try { JSONObject(msg) } catch (_: Exception) { continue }
+                if (j.has("error")) android.util.Log.w("DABUL", "tab $targetId: error ${j.optJSONObject("error")}")
                 if (j.has("id")) { pending.remove(j.getInt("id"))?.invoke(j); continue }
                 // tab left the social site (e.g. to your bank): detach at once
                 if (j.optString("method") == "Page.frameNavigated") {
                     val f = j.optJSONObject("params")?.optJSONObject("frame")
-                    if (f != null && !f.has("parentId") && !SOCIAL.containsMatchIn(f.optString("url"))) { close(); break }
+                    if (f != null && !f.has("parentId") && !SOCIAL.containsMatchIn(f.optString("url"))) { android.util.Log.i("DABUL", "tab $targetId: left YouTube"); close(); break }
                 }
                 if (j.optString("method") == "Runtime.bindingCalled") {
                     val p = j.getJSONObject("params")
@@ -229,7 +231,8 @@ class ChromeLink(private val ctx: Context) {
         private fun send(method: String, params: JSONObject = JSONObject(), onReply: ((JSONObject) -> Unit)? = null) {
             val id = ids.getAndIncrement()
             if (onReply != null) pending[id] = onReply
-            try { writeFrame(JSONObject().put("id", id).put("method", method).put("params", params).toString()) } catch (_: Exception) { close() }
+            try { writeFrame(JSONObject().put("id", id).put("method", method).put("params", params).toString()) }
+            catch (e: Exception) { android.util.Log.w("DABUL", "tab $targetId: send $method failed: $e"); close() }
         }
 
         private fun readHeaders(): String {

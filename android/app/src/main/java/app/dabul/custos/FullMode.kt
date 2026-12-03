@@ -116,7 +116,7 @@ object FullMode {
         fun a(p: String) = c.assets.open("web/$p").bufferedReader().use { it.readText() }
         fun css(p: String) = "(function add(){var d=document.documentElement;if(!d){return setTimeout(add,0);}var s=document.createElement('style');s.textContent=" +
             JSONObject.quote(a(p)) + ";d.appendChild(s);})();"
-        val icon = "data:image/png;base64," + Base64.encodeToString(c.assets.open("web/icons/128.png").readBytes(), Base64.NO_WRAP)
+        val icon = "data:image/png;base64," + Base64.encodeToString(c.assets.open("web/icons/32.png").readBytes(), Base64.NO_WRAP)
         val shim = """
             if (window.__overrideCDP) return; window.__overrideCDP = true;
             var pending = {}, n = 0;
@@ -143,10 +143,7 @@ object FullMode {
               beat(); setInterval(beat, 2500); document.addEventListener('visibilitychange', beat);
               ${a("common.js")}
               if (site === 'youtube') { ${css("sites/youtube.css")} ${a("sites/youtube.js")} }
-              if (site === 'instagram') { ${css("sites/instagram.css")} ${a("sites/instagram.js")} }
-              if (site === 'facebook') { ${css("sites/facebook.css")} ${a("sites/facebook.js")} }
-              if (site === 'x') { ${css("sites/x.css")} ${a("sites/x.js")} }
-              if (site === 'music') { ${a("sites/music.js")} }
+
             })();
         """.trimIndent()
     }
