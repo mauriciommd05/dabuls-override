@@ -45,6 +45,7 @@ class CustosService : AccessibilityService() {
         const val HANDLED = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
             AccessibilityEvent.TYPE_VIEW_SCROLLED or AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or AccessibilityEvent.TYPE_VIEW_CLICKED
         val DURATION = Regex("^\\d{1,2}:\\d{2}(:\\d{2})?$")
+        val CLOSE_WORDS = listOf("Close", "Fechar", "Cerrar", "Fermer", "Schließen", "Chiudi")
         val SEARCH_WORDS = listOf("search", "pesquis", "buscar", "rechercher", "suchen", "cerca")
         val GENERIC_TEXT = setOf("follow", "following", "seguir", "seguindo", "siguiendo", "suivre", "abonné", "folgen", "original audio", "áudio original", "audio original", "more", "mais", "más", "plus", "mehr", "sponsored", "patrocinado")
         val IG_WEB_NAV = listOf("Home", "Página inicial", "Inicio", "Accueil", "Startseite", "Pagina iniziale")
@@ -228,11 +229,16 @@ class CustosService : AccessibilityService() {
 
         when (site) {
             "youtube" -> {
-                if (path.startsWith("/shorts/") && rules.optBoolean("hideShorts", true)) {
-                    val id = path.removePrefix("/shorts/").substringBefore("?").substringBefore("/")
-                    if (debounce()) { if (!setUrl(bar, "https://m.youtube.com/watch?v=$id")) { performGlobalAction(GLOBAL_ACTION_BACK); toast("Shorts are off") } }
-                    return false
-                }
+                if (path.startsWith("/shorts") && rules.optBoolean("hideShorts", true)) { stop("Shorts are off", "yt_shorts"); return false }
+                if (path.startsWith("/feed/subscriptions") && rules.optBoolean("blankFeeds", true)) { stop("The subscriptions feed is off", "yt_subs"); return false }
+                // the page's bottom edge (YouTube's own tab bar: Home, Subscriptions, You… sits just above it)
+                var webBottom = screenH
+                walk(root, 0) { n -> if ((n.className?.toString() ?: "").contains("WebView")) { val r = Rect(); n.getBoundsInScreen(r); if (r.height() > dp(200)) webBottom = r.bottom } }
+                val tabBarTop = webBottom - dp(56)
+                // has the page been scrolled down since it opened?
+                val ev = e0
+                if (path != ytPath) { ytPath = path; ytScrolled = false }
+                if (ev != null && ev.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && ev.scrollY >= 0) ytScrolled = ev.scrollY > 30
                 val ytEdit = findEdit(root)
                 if (ytEdit?.isFocused == true && rules.optBoolean("hideRecs", true)) {
                     // YouTube's search box is open: everything under it is covered (suggested videos included).
@@ -259,19 +265,22 @@ class CustosService : AccessibilityService() {
                 val feed = path.isEmpty() || path == "/" || path.startsWith("/?") ||
                     (rules.optBoolean("blankFeeds", true) && Regex("^/(feed/(trending|explore|subscriptions)|gaming|podcasts)").containsMatchIn(path))
                 if (feed && rules.optBoolean("blankHome", true)) {
-                    showCover(webTop + dp(52), screenH, "", true)
+                    showCover(webTop + dp(52), tabBarTop, "", true)   // YouTube's bottom tabs stay usable
                     return true
                 }
                 if (path.startsWith("/watch") && rules.optBoolean("hideRecs", true) &&
                     resources.configuration.orientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE) {
-                    val panelOpen = root.findAccessibilityNodeInfosByText("Add a comment").isNotEmpty() || root.findAccessibilityNodeInfosByText("Adicione um comentário").isNotEmpty()
-                    if (panelOpen) return false
                     val w = resources.displayMetrics.widthPixels
                     // YouTube's top bar + the player, which stays pinned at the top of m.youtube.com
                     val playerBottom = webTop + dp(48) + w * 9 / 16
-                    // From the very first moment everything under the player is covered (no waiting, nothing glimpsed).
-                    // When Chrome tells us where the recommendations begin, the title/comments above them are uncovered.
-                    var top = playerBottom + dp(4)
+                    // the description or comments panel is open (it has a Close button): never cover it
+                    val panelOpen = root.findAccessibilityNodeInfosByText("Add a comment").isNotEmpty() || root.findAccessibilityNodeInfosByText("Adicione um comentário").isNotEmpty() ||
+                        CLOSE_WORDS.any { cw -> root.findAccessibilityNodeInfosByText(cw).any { n ->
+                            (n.contentDescription?.toString() ?: n.text?.toString() ?: "").equals(cw, true) && Rect().also { n.getBoundsInScreen(it) }.top > playerBottom - dp(60) } }
+                    if (panelOpen) return false
+                    // title, channel, like/share buttons and the comments preview stay visible; recommendations start below them.
+                    // Once you scroll down, everything under the player is covered so nothing slides up into view.
+                    var top = if (ytScrolled) playerBottom + dp(2) else playerBottom + dp(300)
                     var exact = Int.MAX_VALUE
                     COMMENTS.asSequence().flatMap { root.findAccessibilityNodeInfosByText(it).asSequence() }
                         .firstOrNull { n -> val t = (n.text ?: n.contentDescription ?: "").toString(); COMMENTS.any { t.startsWith(it) } }
@@ -283,7 +292,7 @@ class CustosService : AccessibilityService() {
                             if (r.top > playerBottom + dp(60)) exact = minOf(exact, r.bottom - w * 9 / 16 - dp(12))
                         }
                     }
-                    if (exact != Int.MAX_VALUE) top = maxOf(exact, playerBottom + dp(4))
+                    if (exact != Int.MAX_VALUE) top = maxOf(exact, playerBottom + dp(2))
                     if (top < screenH - dp(24)) { showCover(top, screenH, "", true); return true }
                 }
             }
@@ -1013,6 +1022,8 @@ class CustosService : AccessibilityService() {
         if ((resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES)
             Color.parseColor("#0F0F0F") else Color.WHITE
     private var coverBlend = false
+    private var ytPath = ""
+    private var ytScrolled = false
 
     private fun showCover(top: Int, bottom: Int, text: String, blend: Boolean = false) {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
