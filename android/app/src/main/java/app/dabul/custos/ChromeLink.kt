@@ -31,6 +31,14 @@ class ChromeLink(private val ctx: Context) {
     @Volatile private var injected = 0
     @Volatile private var lastInjectAt = 0L
     private val wake = Object()
+    private var fails = 0
+    private fun dumpThreads() {
+        for ((t, st) in Thread.getAllStackTraces()) {
+            val top = st.take(16).joinToString(" < ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+            if (top.contains("adb", true) || top.contains("ChromeLink") || top.contains("ssl", true) || top.contains("conscrypt", true) || t.name.contains("pool"))
+                android.util.Log.w("DABUL", "THREAD ${t.name} ${t.state}: $top")
+        }
+    }
     private val pool = java.util.concurrent.Executors.newCachedThreadPool()
 
     /** Runs a blocking step with a time limit, so a stuck connection can never freeze anything. */
@@ -51,7 +59,7 @@ class ChromeLink(private val ctx: Context) {
         running = true
         thread(name = "override-scan", isDaemon = true) {
             while (running) {
-                try { scan(); lastError = "" } catch (e: Exception) { lastError = e.toString().take(120); android.util.Log.w("DABUL", "scan: $e") }
+                try { scan(); lastError = ""; fails = 0 } catch (e: Exception) { lastError = e.toString().take(120); android.util.Log.w("DABUL", "scan: $e"); if (++fails == 2) dumpThreads() }
                 lastScan = System.currentTimeMillis()
                 synchronized(wake) { try { wake.wait(700) } catch (_: InterruptedException) { } }
             }
