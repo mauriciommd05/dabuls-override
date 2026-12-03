@@ -56,7 +56,7 @@
 <div class="setup" id="setupView" hidden>
   <div class="card">
     <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px"><img class="logo" src="icons/128.png" alt=""><div><div class="eyebrow">Initial clearance</div><h2>Set the passwords</h2></div></div>
-    <p class="muted">Two separate passwords. Each one unlocks only its own area.</p>
+    <p class="muted">Separate passwords; each one unlocks only its own area.</p>
     <div class="pw">
       <b>1 · ADULT FILTER <span class="lock">· GUARDIAN ONLY</span></b>
       <small class="muted">Typed once by your brother and never shared. Needed to allow a wrongly blocked site, change the image filter, or (on the phone) switch the app off or uninstall it. Porn blocking itself has no off switch.</small>
@@ -66,6 +66,11 @@
       <b>2 · REELS &amp; SOCIAL <span class="lock">· INSTAGRAM · X</span></b>
       <small class="muted">Pauses the Instagram and X rules for a while, or loosens them. Can be set later.</small>
       <div class="two"><input type="password" id="ps1" placeholder="Password (optional now)" autocomplete="new-password"><input type="password" id="ps2" placeholder="Repeat" autocomplete="new-password"></div>
+    </div>
+    <div class="pw" id="ytPwBox" hidden>
+      <b>3 · VIDEOS <span class="lock">· YOUTUBE</span></b>
+      <small class="muted">Pauses or loosens the YouTube rules (blank home page, no recommendations, no Shorts). Can be set later.</small>
+      <div class="two"><input type="password" id="py1" placeholder="Password (optional now)" autocomplete="new-password"><input type="password" id="py2" placeholder="Repeat" autocomplete="new-password"></div>
     </div>
     <div style="display:flex;gap:12px;align-items:center;margin-top:12px"><button class="btn solid" id="setupSave">Arm the system</button><small class="warn" id="setupMsg"></small></div>
     <div id="phoneFirstBox" style="margin-top:18px;border-top:1px dashed var(--line);padding-top:14px">
@@ -96,7 +101,7 @@
     </section>
 
     <section id="pass">
-      <h2>Passwords &amp; pause</h2><p class="sub">Pause an area for a while with its password. It re-locks by itself.</p>
+      <h2>Passwords &amp; breaks</h2><p class="sub">No limits are set. Nothing below does anything on its own: only if you type that area's password and pick how long, its rules switch off for that time and come back by themselves.</p>
       <div class="stack">
         <div class="card" id="pauseSocial"></div>
         <div class="card">

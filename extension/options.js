@@ -42,7 +42,7 @@ function renderPause() {
   for (const [g, box, what] of [["social", "pauseSocial", "Instagram and X rules"], ...(HAS_YT ? [["youtube", "pauseYoutube", "YouTube rules"]] : [])]) {
     const b = $(box); b.innerHTML = "";
     const p = D.settings.paused, on = p[g], until = p[g + "Until"];
-    b.append(el("h3", { textContent: `${NAMES[g]}` }), el("p", { className: "muted", textContent: what + "." }));
+    b.append(el("h3", { textContent: `Take a break: ${NAMES[g]}` }), el("p", { className: "muted", textContent: `Optional. Switches off the ${what} for the time you pick, then they come back by themselves.` }));
     if (!D.pw[g]) b.append(el("p", { className: "warn", textContent: "No password set yet: anyone can pause or loosen this area. Set one below." }));
     if (on) {
       b.append(el("p", { className: "ok", textContent: `PAUSED until ${new Date(until).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` }));
@@ -155,6 +155,7 @@ window.__refreshPhone = refresh;
 
 async function boot() {
   if (HAS_YT) {
+    $("ytPwBox").hidden = false;
     $("pauseSocial").after(el("div", { className: "card", id: "pauseYoutube" }));
     $("cGroup").insertBefore(el("option", { value: "youtube", textContent: "Videos (YouTube)" }), $("cGroup").lastElementChild);
   }
@@ -178,7 +179,7 @@ $("allowAdd").onclick = () => {
   if (v && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(v) && !S.allowlist.includes(v)) { S.allowlist.push(v); $("allowIn").value = ""; dirty(); renderForms(); }
 };
 $("setupSave").onclick = async () => {
-  const pairs = [["adult", "pa"], ["social", "ps"]];
+  const pairs = [["adult", "pa"], ["social", "ps"], ...(HAS_YT ? [["youtube", "py"]] : [])];
   for (const [g, p] of pairs) {
     const a = $(p + "1").value, b = $(p + "2").value;
     if (g === "adult" && a.length < 8) return ($("setupMsg").textContent = "Adult-filter password: at least 8 characters.");
