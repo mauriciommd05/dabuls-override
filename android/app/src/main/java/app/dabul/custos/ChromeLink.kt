@@ -162,6 +162,7 @@ class ChromeLink(private val ctx: Context) {
         private val ids = AtomicInteger(1)
         private val pending = ConcurrentHashMap<Int, (JSONObject) -> Unit>()
         @Volatile private var open = true
+        private var frames = 0
 
         fun close() { open = false; try { s.close() } catch (_: Exception) { } }
 
@@ -169,7 +170,7 @@ class ChromeLink(private val ctx: Context) {
             s = connect(sock); input = s.input; output = s.output
             val key = Base64.encodeToString(ByteArray(16).also { SecureRandom().nextBytes(it) }, Base64.NO_WRAP)
             output.write(("GET /devtools/page/$targetId HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-                "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray())
+                "Sec-WebSocket-Key: $key\r\nSec-WebSocket-Version: 13\r\n\r\n").toByteArray()); output.flush()
             val head = readHeaders()
             if (!head.startsWith("HTTP/1.1 101")) throw IllegalStateException("handshake: ${head.take(60)}")
             attachedOk++
@@ -235,6 +236,7 @@ class ChromeLink(private val ctx: Context) {
             if (onReply != null) pending[id] = onReply
             try { writeFrame(JSONObject().put("id", id).put("method", method).put("params", params).toString()) }
             catch (e: Exception) { android.util.Log.w("DABUL", "tab $targetId: send $method failed: $e"); close() }
+            android.util.Log.d("DABUL", "tab $targetId: sent #$id $method")
         }
 
         private fun readHeaders(): String {
@@ -263,12 +265,13 @@ class ChromeLink(private val ctx: Context) {
                 val data = readFully(len.toInt())
                 if (mask != null) for (i in data.indices) data[i] = (data[i].toInt() xor mask[i % 4].toInt()).toByte()
                 when (b0 and 0x0f) {
-                    0x8 -> return null                                   // close
+                    0x8 -> { val code = if (data.size >= 2) ((data[0].toInt() and 0xff) shl 8) or (data[1].toInt() and 0xff) else -1
+                             android.util.Log.w("DABUL", "tab $targetId: close frame code=$code reason=${if (data.size > 2) String(data, 2, data.size - 2) else ""} after $frames frames"); return null }
                     0x9 -> { synchronized(this) { output.write(byteArrayOf(0x8A.toByte(), 0x80.toByte(), 0, 0, 0, 0)); output.flush() }; continue } // ping -> pong
                     0xA -> continue                                      // pong
                     else -> msg.write(data)
                 }
-                if ((b0 and 0x80) != 0) return msg.toString("UTF-8")
+                if ((b0 and 0x80) != 0) { frames++; val t = msg.toString("UTF-8"); android.util.Log.d("DABUL", "tab $targetId: got ${t.take(90)}"); return t }
             }
         }
     }
