@@ -225,7 +225,9 @@ class ChromeLink(private val ctx: Context) {
             }
             buf.write(mask)
             for (i in data.indices) buf.write(data[i].toInt() xor mask[i % 4].toInt())
-            output.write(buf.toByteArray()); output.flush()
+            // small pieces: the debugging connection mangles very large single writes
+            val all = buf.toByteArray(); var off = 0
+            while (off < all.size) { val n = minOf(4000, all.size - off); output.write(all, off, n); output.flush(); off += n }
         }
 
         private fun send(method: String, params: JSONObject = JSONObject(), onReply: ((JSONObject) -> Unit)? = null) {

@@ -116,7 +116,7 @@ object FullMode {
         fun a(p: String) = c.assets.open("web/$p").bufferedReader().use { it.readText() }
         fun css(p: String) = "(function add(){var d=document.documentElement;if(!d){return setTimeout(add,0);}var s=document.createElement('style');s.textContent=" +
             JSONObject.quote(a(p)) + ";d.appendChild(s);})();"
-        val icon = "data:image/png;base64," + Base64.encodeToString(c.assets.open("web/icons/128.png").readBytes(), Base64.NO_WRAP)
+        val icon = ""   // no embedded image: keeps the script small
         val shim = """
             if (window.__overrideCDP) return; window.__overrideCDP = true;
             var pending = {}, n = 0;
@@ -126,7 +126,7 @@ object FullMode {
               setTimeout(function(){ if (pending[id]) { delete pending[id]; res(null); } }, 6000); }); };
             window.chrome = { runtime: {
               sendMessage: function(m, cb){ var p = send(m); if (typeof cb === 'function') p.then(cb); return p; },
-              getURL: function(p){ return p.indexOf('icons/') === 0 ? ${JSONObject.quote(icon)} : 'about:blank'; }
+              getURL: function(p){ return 'about:blank'; }
             } };
         """.trimIndent()
         return """
