@@ -84,6 +84,7 @@ object FullMode {
     }
 
     private fun ensureNow(ctx: Context) {
+        android.util.Log.i("DABUL", "fullmode ensure: paired=${paired(ctx)} enabled=${enabled(ctx)} connected=${connCache}")
         if (!checkConnected(ctx)) autoWireless(ctx)
         if (!checkConnected(ctx)) {
             if (connecting || System.currentTimeMillis() - lastTry < 20_000) return

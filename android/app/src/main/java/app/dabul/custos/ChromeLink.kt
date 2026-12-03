@@ -44,7 +44,7 @@ class ChromeLink(private val ctx: Context) {
         const val WORLD = "DABULOverride"
         const val BINDING = "__overrideSend"
         /** Only these sites are ever touched. Every other tab (banks, brokers, everything else) is never attached to. */
-        val SOCIAL = Regex("^https?://([a-z0-9-]+\\.)*(youtube\\.com|instagram\\.com|facebook\\.com|x\\.com|twitter\\.com|open\\.spotify\\.com)(/|$)")
+        val SOCIAL = Regex("^https?://([a-z0-9-]+\\.)*(youtube\\.com)(/|$)")
     }
 
     private fun onMessage(json: String): String = try { Router.handle(ctx, JSONObject(json), null).toString() } catch (_: Exception) { "null" }
@@ -75,7 +75,7 @@ class ChromeLink(private val ctx: Context) {
         val st = Adb.get(ctx).openStream("shell:cat /proc/net/unix")
         val txt = st.openInputStream().readBytes().toString(Charsets.UTF_8)
         try { st.close() } catch (_: Exception) { }
-        txt.lines().mapNotNull { l -> l.trim().split(Regex("\\s+")).lastOrNull()?.takeIf { it.startsWith("@") && it.contains("devtools_remote") && !it.contains("webview") } }
+        txt.lines().mapNotNull { l -> l.trim().split(Regex("\\s+")).lastOrNull()?.takeIf { it.startsWith("@chrome_devtools_remote") } }
             .map { it.removePrefix("@") }.distinct().ifEmpty { listOf("chrome_devtools_remote") }
     } catch (_: Exception) { listOf("chrome_devtools_remote") }
 
@@ -86,8 +86,12 @@ class ChromeLink(private val ctx: Context) {
         lastSockets = socks
         var pages = 0; var social = 0; val urls = ArrayList<String>()
         for (sock in socks) {
-            val raw = limited(4000) { httpGet(sock, "/json/list") }
-            val list = JSONArray(raw.substring(raw.indexOf('[').coerceAtLeast(0)))
+            // one socket failing (e.g. another app's) must never stop Chrome from being reached
+            val list = try {
+                val raw = limited(4000) { httpGet(sock, "/json/list") }
+                JSONArray(raw.substring(raw.indexOf('[').coerceAtLeast(0)))
+            } catch (e: Exception) { android.util.Log.w("DABUL", "list $sock failed: $e"); lastError = "$sock: $e".take(120); continue }
+            android.util.Log.i("DABUL", "socket $sock: ${list.length()} targets")
             for (i in 0 until list.length()) {
                 val t = list.getJSONObject(i)
                 if (t.optString("type") != "page") continue
@@ -101,7 +105,8 @@ class ChromeLink(private val ctx: Context) {
                 if (!sessions.containsKey(key)) {
                     val s = Session(sock, t.getString("id"))
                     sessions[key] = s
-                    thread(name = "override-tab", isDaemon = true) { try { s.run() } catch (e: Exception) { lastTabError = e.toString().take(120) } finally { sessions.remove(key) } }
+                    android.util.Log.i("DABUL", "attaching to ${u.take(60)}")
+                    thread(name = "override-tab", isDaemon = true) { try { s.run() } catch (e: Exception) { lastTabError = e.toString().take(120); android.util.Log.w("DABUL", "tab ${t.optString("id")}: $e") } finally { sessions.remove(key) } }
                 }
             }
         }

@@ -36,6 +36,8 @@ html[data-custos-yt="watch"][data-custos-recs="off"] ytm-rich-item-renderer,
 html[data-custos-yt="watch"][data-custos-recs="off"] ytm-rich-section-renderer,
 html[data-custos-yt="watch"][data-custos-recs="off"] ytm-item-section-renderer[data-content-type="related"],
 html[data-custos-yt="watch"][data-custos-recs="off"] ytm-compact-autoplay-renderer,
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-related-chip-cloud-renderer,
+html[data-custos-yt="watch"][data-custos-recs="off"] ytm-continuation-item-renderer,
 html[data-custos-yt="watch"][data-custos-recs="off"] .related-items-container { display: none !important; }
 
 /* widen the video when the sidebar is gone */

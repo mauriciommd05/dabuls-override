@@ -218,8 +218,14 @@ class CustosService : AccessibilityService() {
         webSite = site
         if (shieldPkg == pkg && site != "instagram" && site != "facebook") hideShield()
         if (site == null) { lastItem = null; return false }
+        // Shorts and the subscriptions feed stay blocked in every mode
+        if (site == "youtube") {
+            val yr = Engine.settings(this).optJSONObject("youtube") ?: JSONObject()
+            if (path.startsWith("/shorts") && yr.optBoolean("hideShorts", true)) { stop("Shorts are off", "yt_shorts"); return false }
+            if (path.startsWith("/feed/subscriptions") && yr.optBoolean("blankFeeds", true)) { stop("The subscriptions feed is off", "yt_subs"); return false }
+        }
         // Full mode: the extension's own scripts are running inside this page, so nothing to cover here
-        if (FullMode.activeFor(site)) return false
+        if (FullMode.activeFor(site)) { hideCover(); return false }
         if (site != prevSite) { lastItem = null; enterSite(site, true) }
         if (site == "music") return false
         if (Engine.isPaused(this, if (site == "youtube") "youtube" else "social")) return false

@@ -125,7 +125,7 @@ function renderPhone(st) {
   if (st.dns) L.append(el("p", { className: "muted", textContent: st.dnsAuto ? "DNS self-repair is on: if it's ever changed, the app puts it back." : "Tip: DNS self-repair can be switched on once over USB (see the setup guide)." }));
   $("detOn").checked = !!st.detective;
   send({ type: "detectiveReport" }).then((r) => { if (r && $("detText")) $("detText").value = r.text || ""; });
-  $("fullBox").hidden = true;
+  renderFull(st);
 }
 const FULL = [
   ["fullPaired", "Pair with Wireless debugging (one time)", "On Wi-Fi: Developer options → turn on USB debugging and Wireless debugging. Tap Pair → in Settings tap the words “Wireless debugging” → “Pair device with pairing code” → pull down the notification from Override → Enter code → type the 6 digits.", "fullPair", "Pair"],
@@ -135,7 +135,7 @@ const FULL = [
 function renderFull(st) {
   const B = $("fullBox"); B.innerHTML = "";
   B.append(el("h3", { textContent: "Chrome Full mode (recommended)" }),
-    el("p", { className: "muted", textContent: "Runs the exact same filters as your laptop inside Chrome on the phone: blank YouTube home, no recommendations, no suggested posts, no reels feed, one reel at a time. Shizuku is no longer needed. Without Full mode, the app covers parts of the screen and stops swipes." }));
+    el("p", { className: "muted", textContent: "Removes YouTube's recommendations from inside the page in Chrome (title, details and comments stay). Needs Wireless debugging on; works on Wi-Fi. Without it, the app covers those parts of the screen instead." }));
   for (const [k, title, help, fix, label] of FULL) {
     const r = el("div", { className: "row" });
     r.append(el("div", { className: "l" }, el("b", { textContent: (st[k] ? "[✓] " : "[ ] ") + title, className: st[k] ? "ok" : "" }), el("small", { textContent: help })));
@@ -144,7 +144,7 @@ function renderFull(st) {
   }
   const fs = st.fullStatus || {};
   B.append(el("p", { className: st.fullActive ? "ok" : "warn",
-    textContent: st.fullActive ? `FULL MODE ACTIVE · ${fs.tabs || 0} social tab(s) protected` : st.fullConnected ? `Connected · open YouTube or Instagram in Chrome to start. Basic protection is on meanwhile.${fs.error ? " (" + fs.error + ")" : ""}` : "FULL MODE OFF · basic protection only" }));
+    textContent: st.fullActive ? `FULL MODE ACTIVE · YouTube cleaned inside Chrome` : st.fullConnected ? `Connected · open YouTube in Chrome to start. Basic protection is on meanwhile.${fs.error ? " (" + fs.error + ")" : ""}` : "FULL MODE OFF · basic protection only" }));
   if (st.fullConnected) B.append(el("small", { className: "muted", textContent: `Chrome check: ${(fs.sockets || []).join(",") || "—"} · pages ${fs.pages ?? "?"} · social ${fs.social ?? "?"} · attached ${fs.attached ?? 0}${fs.tabError ? " · tab error: " + fs.tabError : ""}` }));
 }
 document.addEventListener("click", (e) => { const f = e.target.closest?.("[data-fix]"); if (f) send({ type: "phoneFix", what: f.dataset.fix }); });
