@@ -165,8 +165,12 @@ async function syncAllowlist() {
 }
 async function syncExtraRules() {
   // YouTube Shorts open in the normal player (one video, no swiping). 8001 was an old rule, removed.
-  // YouTube is handled by another extension now: no YouTube rules here at all.
-  await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [8001, 8002], addRules: [] });
+  // Chrome/Edge build: no YouTube rules (another extension does it). Firefox build (phone): Shorts open in the normal player.
+  const hasYT = (api.runtime.getManifest().content_scripts || []).some((c) => c.matches.some((m) => m.includes("youtube.com")));
+  const rules = [{ id: 8002, priority: 2, action: { type: "redirect", redirect: { regexSubstitution: "https://\\1youtube.com/watch?v=\\2" } },
+    condition: { regexFilter: "^https?://(www\\.|m\\.)?youtube\\.com/shorts/([A-Za-z0-9_-]{6,})", resourceTypes: ["main_frame"] } }];
+  const paused = (await pausedState()).youtube;
+  await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [8001, 8002], addRules: hasYT && !paused ? rules : [] });
 }
 
 function isLooser(a, b, path = "") {

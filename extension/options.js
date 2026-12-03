@@ -5,8 +5,13 @@ const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag)
 const NAMES = { adult: "Adult filter", social: "Reels & social", youtube: "Videos", music: "Music" };
 
 let S = null, saved = null, D = null;
+// the Firefox build (used on the phone) also covers YouTube; the Chrome/Edge build doesn't
+const HAS_YT = (api.runtime.getManifest().content_scripts || []).some((c) => c.matches.some((m) => m.includes("youtube.com")));
 
 const PROT = [
+  ...(HAS_YT ? [["YouTube", "youtube", "youtube", [["blankHome", "Blank home page", "Only a search box where the feed was"], ["hideRecs", "No recommendations", "Nothing beside or under the video, no end-screen grid"],
+    ["hideShorts", "No Shorts", "Shorts open in the normal player; shelves removed"], ["blankFeeds", "Blank trending / subscriptions / live", "Search, channels, history and playlists still work"],
+    ["noAutoplay", "Autoplay off", "The next video never starts by itself"]]]] : []),
   ["Instagram", "instagram", "social", [["blankExplore", "Blank Explore", "Search still works; the grid is gone"], ["blockReelsTab", "Reels feed off", "The Reels tab is hidden and blocked"],
     ["singleReel", "One reel at a time", "A reel a friend sends plays; swiping to the next is stopped"], ["hideSuggested", "Hide suggested posts", "Only people you follow; nothing after “caught up”"]]],
   ["X", "x", "social", [["singleVideo", "One video at a time", "Swiping to the next video is stopped"], ["forceFollowing", "Following, not For you", "The algorithmic tab is hidden"],
@@ -34,7 +39,7 @@ function renderForms() {
 }
 
 function renderPause() {
-  for (const [g, box, what] of [["social", "pauseSocial", "Instagram and X rules"]]) {
+  for (const [g, box, what] of [["social", "pauseSocial", "Instagram and X rules"], ...(HAS_YT ? [["youtube", "pauseYoutube", "YouTube rules"]] : [])]) {
     const b = $(box); b.innerHTML = "";
     const p = D.settings.paused, on = p[g], until = p[g + "Until"];
     b.append(el("h3", { textContent: `${NAMES[g]}` }), el("p", { className: "muted", textContent: what + "." }));
@@ -77,7 +82,7 @@ function renderDash(d) {
   const u = d.usage, s = d.settings, today = u[key(new Date())] || { secs: {}, events: {} };
   const p = s.paused;
   $("hdr").innerHTML = "";
-  $("hdr").append(el("div", { className: "cursor", textContent: `SYSTEM ARMED · ${new Date().toLocaleDateString()}` }),
+  $("hdr").append(el("div", { className: "cursor", textContent: `${D && D.pw && D.pw.adult ? "SYSTEM ARMED" : "NOT ARMED YET · SET THE PASSWORDS"} · ${new Date().toLocaleDateString()}` }),
     el("div", { textContent: `PORN FILTER ON · INSTAGRAM & X ${p.social ? "PAUSED" : "LOCKED"}`, className: p.social ? "warn" : "ok" }));
   const st = $("stats"); st.innerHTML = "";
   const card = (eb, big, sub, frac) => { const c = el("div", { className: "card stat" }, el("div", { className: "eyebrow", textContent: eb }), el("div", { className: "big", textContent: big }), el("div", { className: "muted", textContent: sub })); if (frac != null) { const b = el("div", { className: "bar" + (frac >= 1 ? " over" : "") }); b.append(el("i", { style: `width:${Math.min(100, frac * 100)}%` })); c.append(b); } return c; };
@@ -149,6 +154,10 @@ async function refresh() { D = await send({ type: "dashboard" }); renderDash(D);
 window.__refreshPhone = refresh;
 
 async function boot() {
+  if (HAS_YT) {
+    $("pauseSocial").after(el("div", { className: "card", id: "pauseYoutube" }));
+    $("cGroup").insertBefore(el("option", { value: "youtube", textContent: "Videos (YouTube)" }), $("cGroup").lastElementChild);
+  }
   if (window.__custosAndroid) document.documentElement.classList.add("android");
   D = await send({ type: "dashboard" });
   if (!D.pw.adult) { $("setupView").hidden = false; $("mainView").hidden = true; }
