@@ -57,7 +57,7 @@ class ChromeLink(private val ctx: Context) {
             while (running) {
                 try { scan(); lastError = "" } catch (e: Exception) { lastError = e.toString() }
                 lastScan = System.currentTimeMillis()
-                Thread.sleep(700)
+                Thread.sleep(1500)
             }
         }
     }
@@ -84,13 +84,13 @@ class ChromeLink(private val ctx: Context) {
         val alive = HashSet<String>()
         val socks = limited(4000) { sockets() }
         lastSockets = socks
-        var pages = 0; var social = 0; val urls = ArrayList<String>()
+        var pages = 0; var social = 0; val urls = ArrayList<String>(); var failed = false
         for (sock in socks) {
             // one socket failing (e.g. another app's) must never stop Chrome from being reached
             val list = try {
-                val raw = limited(4000) { httpGet(sock, "/json/list") }
+                val raw = limited(9000) { httpGet(sock, "/json/list") }
                 JSONArray(raw.substring(raw.indexOf('[').coerceAtLeast(0)))
-            } catch (e: Exception) { android.util.Log.w("DABUL", "list $sock failed: $e"); lastError = "$sock: $e".take(120); continue }
+            } catch (e: Exception) { android.util.Log.w("DABUL", "list $sock failed: $e"); lastError = "$sock: $e".take(120); failed = true; continue }
             android.util.Log.i("DABUL", "socket $sock: ${list.length()} targets")
             for (i in 0 until list.length()) {
                 val t = list.getJSONObject(i)
@@ -111,7 +111,8 @@ class ChromeLink(private val ctx: Context) {
             }
         }
         pagesSeen = pages; socialSeen = social; lastUrls = urls.take(8)
-        sessions.keys.filter { it !in alive }.forEach { sessions.remove(it)?.close() }
+        // a slow answer from Chrome is not "all tabs closed": keep existing connections then
+        if (!failed) sessions.keys.filter { it !in alive }.forEach { sessions.remove(it)?.close() }
     }
 
     // ---------- tiny HTTP + WebSocket client over a local socket ----------
