@@ -221,7 +221,6 @@ class CustosService : AccessibilityService() {
         // Shorts and the subscriptions feed stay blocked in every mode
         if (site == "youtube") {
             val yr = Engine.settings(this).optJSONObject("youtube") ?: JSONObject()
-            if (path.startsWith("/shorts") && yr.optBoolean("hideShorts", true)) { stop("Shorts are off", "yt_shorts"); return false }
             if (path.startsWith("/feed/subscriptions") && yr.optBoolean("blankFeeds", true)) { stop("The subscriptions feed is off", "yt_subs"); return false }
         }
         // Full mode: the extension's own scripts are running inside this page, so nothing to cover here
@@ -235,7 +234,6 @@ class CustosService : AccessibilityService() {
 
         when (site) {
             "youtube" -> {
-                if (path.startsWith("/shorts") && rules.optBoolean("hideShorts", true)) { stop("Shorts are off", "yt_shorts"); return false }
                 if (path.startsWith("/feed/subscriptions") && rules.optBoolean("blankFeeds", true)) { stop("The subscriptions feed is off", "yt_subs"); return false }
                 // the page's bottom edge (YouTube's own tab bar: Home, Subscriptions, You… sits just above it)
                 var webBottom = screenH

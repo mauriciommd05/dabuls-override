@@ -16,7 +16,7 @@ object Engine {
     // Phone defaults are a little stricter than PC: the phone is where the doomscrolling happens.
     val DEFAULTS = """
     {
-      "youtube": {"blankHome": true, "hideRecs": true, "hideShorts": true, "blankFeeds": true, "noAutoplay": true},
+      "youtube": {"blankHome": true, "hideRecs": true, "hideShorts": false, "blankFeeds": true, "noAutoplay": true},
       "instagram": {"blankExplore": false, "blockReelsTab": false, "singleReel": false, "hideSuggested": false},
       "facebook": {"blockReelsTab": false, "blockWatch": false, "singleReel": false, "hideReelShelves": false},
       "x": {"singleVideo": false, "forceFollowing": false, "blankExplore": false, "hideTrends": false, "hideSensitive": false},

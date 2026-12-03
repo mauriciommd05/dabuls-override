@@ -21,7 +21,7 @@
       if (p.startsWith("/feed/") && !ALLOWED_FEEDS.some((a) => p.startsWith(a))) return "blank";
       if (p.startsWith("/gaming") || p.startsWith("/channel/UC4R8DWoMoI7CAwX8_LjQHig") || p.startsWith("/podcasts")) return "blank";
     }
-    if (p.startsWith("/shorts")) return "blank"; // background rule normally redirects these first
+    if (p.startsWith("/shorts") && s.hideShorts !== false) return "blank"; // background rule normally redirects these first
     return "other";
   }
 

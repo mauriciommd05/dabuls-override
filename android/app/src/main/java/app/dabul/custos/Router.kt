@@ -12,7 +12,7 @@ object Router {
 
     fun handle(c: Context, m: JSONObject, act: Activity?): Any {
         return when (m.optString("type")) {
-            "settings" -> Engine.settingsWithPause(c)
+            "settings" -> Engine.settingsWithPause(c).also { s -> s.optJSONObject("youtube")?.put("hideShorts", false) }   // Shorts are left to his other app
             "status" -> Engine.status(c, m.getString("site"))
             "musicInfo" -> Engine.status(c, "music")
             "beat" -> Engine.beat(c, m.getString("site"), m.optInt("secs"))
