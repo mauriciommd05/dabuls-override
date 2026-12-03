@@ -113,7 +113,7 @@ class ChromeLink(private val ctx: Context) {
     // ---------- tiny HTTP + WebSocket client over adb ----------
     private class Pipe(val input: InputStream, val output: OutputStream, val closer: () -> Unit) { fun close() { try { closer() } catch (_: Exception) { } } }
     private fun connect(): Pipe {
-        val st = Adb.get(ctx).openStream("localabstract:$SOCK")
+        val st = Adb.get(ctx).open("localabstract:$SOCK")
         return Pipe(st.openInputStream(), st.openOutputStream()) { st.close() }
     }
 

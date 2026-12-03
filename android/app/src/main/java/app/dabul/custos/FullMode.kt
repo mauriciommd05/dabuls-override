@@ -70,7 +70,7 @@ object FullMode {
     private fun grantSelf(c: Context) {
         if (Setup.canEnforceDns(c)) return
         try {
-            val st = Adb.get(c).openStream("shell:pm grant ${c.packageName} android.permission.WRITE_SECURE_SETTINGS")
+            val st = Adb.get(c).open("shell:pm grant ${c.packageName} android.permission.WRITE_SECURE_SETTINGS")
             st.openInputStream().readBytes(); st.close()
         } catch (_: Throwable) { }
     }

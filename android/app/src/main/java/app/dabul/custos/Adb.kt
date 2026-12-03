@@ -50,8 +50,49 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
     override fun getCertificate(): Certificate = cert
     override fun getDeviceName(): String = "DABUL's Override"
 
+    /**
+     * Opens a channel, like openStream(), but without libadb's bug: it sends OPEN and only then starts waiting for
+     * the OKAY, so a fast OKAY is missed and the caller waits forever — and because openStream() holds the manager's
+     * lock, every later channel waits too. Here we hold the stream's lock from before sending until we wait, so the
+     * OKAY can't slip past, we never take the manager's lock, and we give up after a few seconds.
+     */
+    fun open(destination: String, timeoutMs: Long = 4000): io.github.muntashirakon.adb.AdbStream {
+        val conn = adbConnection ?: throw java.io.IOException("Not connected to ADB.")
+        if (!conn.isConnected) throw java.io.IOException("Not connected to ADB.")
+        val cc = io.github.muntashirakon.adb.AdbConnection::class.java
+        val sc = io.github.muntashirakon.adb.AdbStream::class.java
+        val fLast = cc.getDeclaredField("mLastLocalId").apply { isAccessible = true }
+        val fStreams = cc.getDeclaredField("mOpenedStreams").apply { isAccessible = true }
+        val fRemote = sc.getDeclaredField("mRemoteId").apply { isAccessible = true }
+        val ctor = sc.getDeclaredConstructor(cc, Int::class.javaPrimitiveType).apply { isAccessible = true }
+        val send = cc.getDeclaredMethod("sendPacket", ByteArray::class.java).apply { isAccessible = true }
+        val gen = Class.forName("io.github.muntashirakon.adb.AdbProtocol")
+            .getDeclaredMethod("generateOpen", Int::class.javaPrimitiveType, String::class.java).apply { isAccessible = true }
+        val localId = synchronized(OPEN_LOCK) { val n = fLast.getInt(conn) + 1; fLast.setInt(conn, n); n }
+        val stream = ctor.newInstance(conn, localId) as io.github.muntashirakon.adb.AdbStream
+        @Suppress("UNCHECKED_CAST") val map = fStreams.get(conn) as MutableMap<Int, io.github.muntashirakon.adb.AdbStream>
+        map[localId] = stream
+        val packet = gen.invoke(null, localId, destination) as ByteArray
+        val lock = stream as Object
+        synchronized(lock) {
+            try { send.invoke(conn, packet) } catch (e: java.lang.reflect.InvocationTargetException) { map.remove(localId); throw (e.targetException as? java.io.IOException ?: java.io.IOException(e.targetException)) }
+            val end = System.currentTimeMillis() + timeoutMs
+            while (fRemote.getInt(stream) == 0 && !stream.isClosed) {
+                val left = end - System.currentTimeMillis()
+                if (left <= 0) break
+                lock.wait(left)
+            }
+        }
+        if (stream.isClosed || fRemote.getInt(stream) == 0) {
+            map.remove(localId); try { stream.close() } catch (_: Exception) { }
+            throw java.io.IOException("Channel to $destination not opened")
+        }
+        return stream
+    }
+
     companion object {
         @Volatile private var inst: Adb? = null
+        private val OPEN_LOCK = Any()
         fun get(c: Context): Adb = inst ?: synchronized(this) {
             inst ?: Adb(c.applicationContext).also { inst = it }
         }
