@@ -6,7 +6,7 @@ const DEFAULTS = {
   instagram: { blankExplore: true, blockReelsTab: true, singleReel: true, hideSuggested: true },
   facebook: { blockReelsTab: true, blockWatch: true, singleReel: true, hideReelShelves: true },
   x: { singleVideo: true, forceFollowing: true, blankExplore: true, hideTrends: true, hideSensitive: true },
-  music: { enabled: true, minutes: 15, windowHours: 5, startHour: 7, endHour: 22 },
+  music: { enabled: false, minutes: 15, windowHours: 5, startHour: 7, endHour: 22 },
   daily: { x: 0, instagram: 0, facebook: 0, youtube: 0 }, // minutes per day; 0 = no limit
   quiet: { enabled: false, start: "23:30", end: "07:00" },
   intention: { enabled: false, seconds: 8, everyMinutes: 30 },
@@ -165,10 +165,8 @@ async function syncAllowlist() {
 }
 async function syncExtraRules() {
   // YouTube Shorts open in the normal player (one video, no swiping). 8001 was an old rule, removed.
-  const rules = [{ id: 8002, priority: 2, action: { type: "redirect", redirect: { regexSubstitution: "https://\\1youtube.com/watch?v=\\2" } },
-    condition: { regexFilter: "^https?://(www\\.|m\\.)?youtube\\.com/shorts/([A-Za-z0-9_-]{6,})", resourceTypes: ["main_frame"] } }];
-  const paused = (await pausedState()).youtube;
-  await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [8001, 8002], addRules: paused ? [] : rules });
+  // YouTube is handled by another extension now: no YouTube rules here at all.
+  await api.declarativeNetRequest.updateDynamicRules({ removeRuleIds: [8001, 8002], addRules: [] });
 }
 
 function isLooser(a, b, path = "") {
@@ -257,6 +255,15 @@ api.runtime.onInstalled.addListener(async ({ reason }) => {
   // migrate v1 single guardian password -> adult password
   const old = await get("guardian");
   if (old && !(await passwords()).adult) { await set({ passwords: { adult: old } }); await api.storage.local.remove("guardian"); }
+  // v1.2: no limits, no quiet hours, no "why now?" pause, no music windows (only porn + Instagram/X rules)
+  if (!(await get("v12"))) {
+    const cur = (await get("settings")) || {};
+    cur.daily = { x: 0, instagram: 0, facebook: 0, youtube: 0 };
+    cur.quiet = { ...(cur.quiet || {}), enabled: false };
+    cur.intention = { ...(cur.intention || {}), enabled: false };
+    cur.music = { ...(cur.music || {}), enabled: false };
+    await set({ settings: cur, v12: true });
+  }
   await syncAllowlist(); await syncExtraRules();
   if (reason === "install") api.tabs.create({ url: api.runtime.getURL("options.html#setup") });
 });

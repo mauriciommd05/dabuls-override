@@ -3,7 +3,11 @@
 <title>DABUL's Override</title><link rel="stylesheet" href="ui.css">
 <style>
   /* phone app: a taller amber band; its top sits under the phone's clock/battery bar, empty */
-  .banner .bt{display:none}
+  /* tall amber band with the name, like the phone app had */
+  .banner{padding:22px 0 18px;letter-spacing:.32em}
+  .banner .bt{display:block;font:700 30px/1.2 var(--mono);letter-spacing:.08em;margin-bottom:8px;text-transform:none}
+  .banner .bs{font-size:11px}
+  header h1{display:none}
   html.android header h1{display:none}
   html.android .banner{padding:calc(var(--sat, 28px) + 14px) 0 14px;letter-spacing:.28em}
   html.android .banner .bt{display:block;font:700 22px/1.2 var(--mono);letter-spacing:.08em;margin-bottom:6px;text-transform:none}
@@ -52,31 +56,21 @@
 <div class="setup" id="setupView" hidden>
   <div class="card">
     <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px"><img class="logo" src="icons/128.png" alt=""><div><div class="eyebrow">Initial clearance</div><h2>Set the passwords</h2></div></div>
-    <p class="muted">Four separate passwords. Each one unlocks only its own area.</p>
+    <p class="muted">Two separate passwords. Each one unlocks only its own area.</p>
     <div class="pw">
       <b>1 · ADULT FILTER <span class="lock">· GUARDIAN ONLY</span></b>
       <small class="muted">Typed once by your brother and never shared. Needed to allow a wrongly blocked site, change the image filter, or (on the phone) switch the app off or uninstall it. Porn blocking itself has no off switch.</small>
       <div class="two"><input type="password" id="pa1" placeholder="Password" autocomplete="new-password"><input type="password" id="pa2" placeholder="Repeat" autocomplete="new-password"></div>
     </div>
     <div class="pw">
-      <b>2 · REELS &amp; SOCIAL <span class="lock">· INSTAGRAM · FACEBOOK · X</span></b>
-      <small class="muted">Pauses the reels/feed rules and limits for a while, or loosens them. Can be set later.</small>
+      <b>2 · REELS &amp; SOCIAL <span class="lock">· INSTAGRAM · X</span></b>
+      <small class="muted">Pauses the Instagram and X rules for a while, or loosens them. Can be set later.</small>
       <div class="two"><input type="password" id="ps1" placeholder="Password (optional now)" autocomplete="new-password"><input type="password" id="ps2" placeholder="Repeat" autocomplete="new-password"></div>
     </div>
-    <div class="pw">
-      <b>3 · VIDEOS <span class="lock">· YOUTUBE</span></b>
-      <small class="muted">Pauses or loosens the YouTube rules and its daily limit. Can be set later.</small>
-      <div class="two"><input type="password" id="py1" placeholder="Password (optional now)" autocomplete="new-password"><input type="password" id="py2" placeholder="Repeat" autocomplete="new-password"></div>
-    </div>
-    <div class="pw">
-      <b>4 · MUSIC <span class="lock">· YOUTUBE MUSIC · SPOTIFY</span></b>
-      <small class="muted">Pauses or loosens the music windows. Can be set later.</small>
-      <div class="two"><input type="password" id="pm1" placeholder="Password (optional now)" autocomplete="new-password"><input type="password" id="pm2" placeholder="Repeat" autocomplete="new-password"></div>
-    </div>
     <div style="display:flex;gap:12px;align-items:center;margin-top:12px"><button class="btn solid" id="setupSave">Arm the system</button><small class="warn" id="setupMsg"></small></div>
-    <div id="phoneFirstBox" hidden style="margin-top:18px;border-top:1px dashed var(--line);padding-top:14px">
-      <p class="muted">Guardian not here yet? Do the phone setup now; the passwords can wait. Everything already blocks.</p>
-      <button class="btn ghost" id="phoneFirst">Phone setup first →</button>
+    <div id="phoneFirstBox" style="margin-top:18px;border-top:1px dashed var(--line);padding-top:14px">
+      <p class="muted">Guardian not here yet? Look through and set up the protections now; the passwords can wait. Everything already blocks.</p>
+      <button class="btn ghost" id="phoneFirst">Set up first, passwords later →</button>
     </div>
   </div>
 </div>
@@ -86,14 +80,13 @@
   <nav>
     <button data-tab="dash" class="on">Status</button>
     <button data-tab="prot">Protections</button>
-    <button data-tab="lim">Limits</button>
     <button data-tab="pass">Passwords</button>
     <button data-tab="phone" id="phoneTab" hidden>Phone setup</button>
   </nav>
   <main>
     <section id="dash" class="on">
       <div class="grid" id="stats"></div>
-      <div class="card" style="margin-top:14px"><div class="eyebrow">Last 7 days</div><h3>Minutes on social sites</h3><div class="week" id="week"></div></div>
+      <div class="card" style="margin-top:14px"><div class="eyebrow">Last 7 days</div><h3>Minutes on Instagram and X</h3><div class="week" id="week"></div></div>
       <div class="grid" style="margin-top:14px" id="wins"></div>
     </section>
 
@@ -102,17 +95,10 @@
       <div class="stack" id="protForm"></div>
     </section>
 
-    <section id="lim">
-      <h2>Limits</h2><p class="sub">Lowering a limit is free. Raising one needs that area's password.</p>
-      <div class="stack" id="limForm"></div>
-    </section>
-
     <section id="pass">
       <h2>Passwords &amp; pause</h2><p class="sub">Pause an area for a while with its password. It re-locks by itself.</p>
       <div class="stack">
         <div class="card" id="pauseSocial"></div>
-        <div class="card" id="pauseYoutube"></div>
-        <div class="card" id="pauseMusic"></div>
         <div class="card">
           <h3>Allowed sites <span class="lock">· adult password</span></h3>
           <p class="muted">Only for genuine mistakes, e.g. a medical or art site caught by the porn list.</p>
@@ -122,7 +108,7 @@
         <div class="card">
           <h3>Set or change a password</h3>
           <div class="stack" style="margin-top:10px">
-            <select id="cGroup"><option value="social">Reels &amp; social</option><option value="youtube">Videos (YouTube)</option><option value="music">Music</option><option value="adult">Adult filter (guardian)</option></select>
+            <select id="cGroup"><option value="social">Reels &amp; social</option><option value="adult">Adult filter (guardian)</option></select>
             <input type="password" id="cOld" placeholder="Current password (leave empty if none yet)">
             <input type="password" id="cNew" placeholder="New password">
             <button class="btn small" id="cSave" style="justify-self:start">Save password</button>

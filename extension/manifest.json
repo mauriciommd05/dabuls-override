@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "DABUL's Override",
   "short_name": "Override",
-  "version": "1.1.0",
-  "description": "Blocks adult content and feeds that cause doomscrolling. Search what you came for, watch what friends send, then move on.",
+  "version": "1.2.0",
+  "description": "Blocks porn; on Instagram and X: no Explore/Reels feed and one reel/video at a time.",
   "icons": {
     "16": "icons/16.png",
     "32": "icons/32.png",
@@ -86,32 +86,6 @@
     },
     {
       "matches": [
-        "*://www.youtube.com/*",
-        "*://m.youtube.com/*",
-        "*://youtube.com/*"
-      ],
-      "css": [
-        "sites/youtube.css"
-      ],
-      "js": [
-        "common.js",
-        "sites/youtube.js"
-      ],
-      "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "*://music.youtube.com/*",
-        "*://open.spotify.com/*"
-      ],
-      "js": [
-        "common.js",
-        "sites/music.js"
-      ],
-      "run_at": "document_start"
-    },
-    {
-      "matches": [
         "*://www.instagram.com/*",
         "*://instagram.com/*"
       ],
@@ -121,22 +95,6 @@
       "js": [
         "common.js",
         "sites/instagram.js"
-      ],
-      "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "*://www.facebook.com/*",
-        "*://m.facebook.com/*",
-        "*://web.facebook.com/*",
-        "*://facebook.com/*"
-      ],
-      "css": [
-        "sites/facebook.css"
-      ],
-      "js": [
-        "common.js",
-        "sites/facebook.js"
       ],
       "run_at": "document_start"
     },
